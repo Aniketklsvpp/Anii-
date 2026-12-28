@@ -1,0 +1,706 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { usePortfolio, type ThemeMode } from "@/components/PortfolioProvider";
+import {
+  angleDiff,
+  applyContentColumnFade,
+  clamp,
+  hash3,
+  rand,
+  randInt,
+} from "@/components/sharks/math";
+
+const SPINE_NODES = 20;
+const STEP_DT = 1 / 60;
+const MAX_STEPS = 4;
+
+const SUBSAMPLES = [0.25, 0.3, 0.75, 0.3, 0.25, 0.72, 0.75, 0.72];
+
+const FLAG_BODY = 1;
+const FLAG_FIN = 3;
+const FLAG_RIDGE = 4;
+const FLAG_EYE = 5;
+
+function inTriangle(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number
+) {
+  const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+  const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+  const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+
+/** Round, plump koi half-width along s in [0, 1] (snout -> fan tail tip). */
+function koiHalfWidth(s: number) {
+  if (s < 0.16) {
+    return 0.175 * Math.pow(Math.sin(((s / 0.16) * Math.PI) / 2), 0.7);
+  }
+  if (s < 0.36) {
+    return 0.175 + 0.028 * Math.sin(((s - 0.16) / 0.2) * Math.PI);
+  }
+  if (s <= 0.65) {
+    return 0.048 + 0.127 * Math.pow(1 - (s - 0.36) / 0.29, 1.15);
+  }
+  const t = (s - 0.65) / 0.35;
+  return 0.048 + 0.215 * Math.pow(t, 0.85);
+}
+
+interface KoiState {
+  length: number;
+  nodes: Float32Array;
+  heading: number;
+  speed: number;
+  phase: number;
+  turn: number;
+  wander: number;
+}
+
+function fillBatchedDots(
+  g: CanvasRenderingContext2D,
+  dots: number[],
+  fillStyle: string
+) {
+  if (dots.length === 0) return;
+  const TAU = Math.PI * 2;
+  g.fillStyle = fillStyle;
+  g.beginPath();
+  for (let i = 0; i < dots.length; i += 3) {
+    const x = dots[i];
+    const y = dots[i + 1];
+    const r = dots[i + 2];
+    g.moveTo(x + r, y);
+    g.arc(x, y, r, 0, TAU);
+  }
+  g.fill();
+}
+
+export default function KoiFish() {
+  const { theme, paused } = usePortfolio();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const themeRef = useRef<ThemeMode>(theme);
+  const pausedRef = useRef<boolean>(paused);
+
+  const engineRef = useRef<{
+    setPaused: (p: boolean) => void;
+    redraw: () => void;
+  } | null>(null);
+
+  themeRef.current = theme;
+  pausedRef.current = paused;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    const layer = document.createElement("canvas");
+    const layerCtx = layer.getContext("2d", { alpha: true });
+    if (!layerCtx) return;
+
+    let initialPaused = pausedRef.current;
+    try {
+      const stored = localStorage.getItem("portfolio-paused");
+      if (stored === "true") initialPaused = true;
+      else if (stored === "false") initialPaused = false;
+    } catch {
+      // Ignore storage errors
+    }
+
+    let disposed = false;
+    let isPaused = initialPaused;
+    let isHidden = document.hidden;
+    let rafId = 0;
+    let lastTs = 0;
+    let acc = 0;
+    let simTime = 0;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let cw = 10;
+    let ch = 20;
+
+    const pointer = { x: 0, y: 0, active: false };
+
+    const getKoiLength = (w: number) => (w < 768 ? 96 : 165);
+
+    const spawnInside = (w: number, h: number): KoiState => {
+      const length = getKoiLength(w);
+      const sx = w < 768 ? w * 0.24 : w * 0.24;
+      const sy = w < 768 ? h * 0.62 : h * 0.68;
+      const aimX = w * 0.66;
+      const aimY = h * 0.42;
+      const heading = Math.atan2(aimY - sy, aimX - sx);
+      const nodes = new Float32Array(SPINE_NODES * 2);
+      const seg = length / (SPINE_NODES - 1);
+      for (let k = 0; k < SPINE_NODES; k++) {
+        nodes[k * 2] = sx - Math.cos(heading) * seg * k;
+        nodes[k * 2 + 1] = sy - Math.sin(heading) * seg * k;
+      }
+      return {
+        length,
+        nodes,
+        heading,
+        speed: w < 768 ? 14 : 18,
+        phase: rand(0, Math.PI * 2),
+        turn: 0,
+        wander: 0,
+      };
+    };
+
+    const koi = spawnInside(width, height);
+    const renderSpine = new Float32Array(SPINE_NODES * 2);
+    const arc = new Float32Array(SPINE_NODES);
+    let arcTotal = 1;
+
+    // Reusable dot batch buffers (3 entries per dot: cx, cy, r)
+    const whiteBright: number[] = [];
+    const whiteDim: number[] = [];
+    const orangeBright: number[] = [];
+    const orangeDim: number[] = [];
+    const redBright: number[] = [];
+    const redDim: number[] = [];
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      width = rect.width >= 1 ? rect.width : window.innerWidth;
+      height = rect.height >= 1 ? rect.height : window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const isMobile = width < 768;
+      // Dot-matrix grid: ~10x20px desktop, ~12x22px mobile
+      cw = isMobile ? 12 : 10;
+      ch = isMobile ? 22 : 20;
+      koi.length = getKoiLength(width);
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+    };
+
+    const stepKoi = (dt: number) => {
+      simTime += dt;
+      const L = koi.length;
+      const nodes = koi.nodes;
+      const hx = nodes[0];
+      const hy = nodes[1];
+
+      koi.wander = clamp(
+        koi.wander +
+          (Math.random() - 0.5) * dt * 1.6 +
+          Math.sin(simTime * 0.35) * dt * 0.28,
+        -0.95,
+        0.95
+      );
+      let dx =
+        Math.cos(koi.heading) + Math.cos(koi.heading + koi.wander) * 0.55;
+      let dy =
+        Math.sin(koi.heading) + Math.sin(koi.heading + koi.wander) * 0.55;
+
+      let fleeing = 0;
+      if (pointer.active) {
+        const pr = 150;
+        const fx = hx - pointer.x;
+        const fy = hy - pointer.y;
+        const d = Math.hypot(fx, fy);
+        if (d < pr && d > 1e-3) {
+          const w = (1 - d / pr) * 2.5;
+          dx += (fx / d) * w;
+          dy += (fy / d) * w;
+          fleeing = 1 - d / pr;
+        }
+      }
+
+      const desired = Math.atan2(dy, dx);
+      const maxTurn = (0.72 + fleeing * 0.9) * dt;
+      const turned = clamp(angleDiff(koi.heading, desired), -maxTurn, maxTurn);
+      koi.heading += turned;
+      koi.turn += (turned / dt - koi.turn) * Math.min(1, dt * 3);
+
+      const cruise = width < 768 ? 14 : 18;
+      const targetSpeed = cruise * (1 + fleeing * 0.85);
+      koi.speed += (targetSpeed - koi.speed) * Math.min(1, dt * 1.5);
+      koi.phase += dt * (2.1 + koi.speed / 22);
+
+      nodes[0] += Math.cos(koi.heading) * koi.speed * dt;
+      nodes[1] += Math.sin(koi.heading) * koi.speed * dt;
+
+      const seg = L / (SPINE_NODES - 1);
+      const maxBend = 0.17;
+      let prevAngle = koi.heading + Math.PI;
+      for (let k = 1; k < SPINE_NODES; k++) {
+        const px = nodes[(k - 1) * 2];
+        const py = nodes[(k - 1) * 2 + 1];
+        let angle = Math.atan2(nodes[k * 2 + 1] - py, nodes[k * 2] - px);
+        angle =
+          prevAngle + clamp(angleDiff(prevAngle, angle), -maxBend, maxBend);
+        nodes[k * 2] = px + Math.cos(angle) * seg;
+        nodes[k * 2 + 1] = py + Math.sin(angle) * seg;
+        prevAngle = angle;
+      }
+
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let k = 0; k < SPINE_NODES; k++) {
+        const x = nodes[k * 2];
+        const y = nodes[k * 2 + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+
+      const pad = L * 0.35;
+      if (
+        maxX < -pad ||
+        minX > width + pad ||
+        maxY < -pad ||
+        minY > height + pad
+      ) {
+        let exitEdge = 0;
+        if (maxX < -pad) exitEdge = 0;
+        else if (minX > width + pad) exitEdge = 1;
+        else if (maxY < -pad) exitEdge = 2;
+        else exitEdge = 3;
+
+        const entryEdge = (exitEdge + randInt(1, 3)) % 4;
+        const sx =
+          entryEdge === 0
+            ? -L * 0.15
+            : entryEdge === 1
+              ? width + L * 0.15
+              : rand(width * 0.15, width * 0.85);
+        const sy =
+          entryEdge === 2
+            ? -L * 0.15
+            : entryEdge === 3
+              ? height + L * 0.15
+              : rand(height * 0.15, height * 0.85);
+        const aimX = width * 0.5 + rand(-width * 0.2, width * 0.2);
+        const aimY = height * 0.5 + rand(-height * 0.2, height * 0.2);
+        koi.heading = Math.atan2(aimY - sy, aimX - sx);
+        koi.wander = 0;
+        for (let k = 0; k < SPINE_NODES; k++) {
+          nodes[k * 2] = sx - Math.cos(koi.heading) * seg * k;
+          nodes[k * 2 + 1] = sy - Math.sin(koi.heading) * seg * k;
+        }
+      }
+    };
+
+    const sample = {
+      flag: 0,
+      shade: 0,
+      patch: 0, // 0 = white, 1 = #ff8a3d orange, 2 = #ff5a36 red-orange
+      s: 0,
+      v: 0,
+      dist: 0,
+    };
+
+    const sampleKoi = (
+      px: number,
+      py: number,
+      L: number,
+      finTipLeft: number,
+      finTipRight: number
+    ): boolean => {
+      let best = Infinity;
+      let bestS = 0;
+      let bestSign = 1;
+      let bestNx = 0;
+      let bestNy = 0;
+      let ahead = false;
+
+      for (let k = 0; k < SPINE_NODES - 1; k++) {
+        const ax = renderSpine[k * 2];
+        const ay = renderSpine[k * 2 + 1];
+        const sx = renderSpine[(k + 1) * 2] - ax;
+        const sy = renderSpine[(k + 1) * 2 + 1] - ay;
+        const len2 = sx * sx + sy * sy || 1;
+        const raw = ((px - ax) * sx + (py - ay) * sy) / len2;
+        const u = clamp(raw, 0, 1);
+        const qx = ax + sx * u;
+        const qy = ay + sy * u;
+        const d2 = (px - qx) ** 2 + (py - qy) ** 2;
+        if (d2 < best) {
+          best = d2;
+          const len = Math.sqrt(len2);
+          bestS = (arc[k] + u * len) / arcTotal;
+          bestSign = sx * (py - ay) - sy * (px - ax) >= 0 ? 1 : -1;
+          bestNx = (-sy / len) * bestSign;
+          bestNy = (sx / len) * bestSign;
+          ahead = k === 0 && raw < 0;
+        }
+      }
+
+      const a = Math.sqrt(best);
+      const s = bestS;
+      const u = s * L;
+      sample.dist = a;
+      sample.s = s;
+      sample.v = a * bestSign;
+      if (ahead) return false;
+
+      const w = koiHalfWidth(s) * L;
+      const isTail = s > 0.65;
+
+      if (isTail) {
+        const across = a / (w || 1);
+        const fanEdge = 0.94 + 0.06 * Math.cos(across * Math.PI);
+        if (a <= w && s <= fanEdge) {
+          sample.flag = FLAG_FIN;
+          sample.shade = 0.56 - across * 0.25;
+          sample.patch = s < 0.75 ? 1 : 0;
+          return true;
+        }
+      } else if (a <= w) {
+        const across = a / (w || 1);
+        const facing = (bestNx * -0.6 + bestNy * -0.8) * across;
+        let shade = 0.72 - across * across * 0.38 + facing * 0.22;
+        let flag = FLAG_BODY;
+
+        if (s > 0.06 && s < 0.14 && across > 0.52) {
+          flag = FLAG_EYE;
+          shade = 0;
+        } else if (s > 0.3 && s < 0.52 && across < 0.18) {
+          flag = FLAG_RIDGE;
+          shade = 0.96;
+        }
+
+        const vNorm = (a * bestSign) / L;
+        const p1 = Math.hypot((s - 0.14) / 0.11, (vNorm - 0.02) / 0.12);
+        const p2 = Math.hypot((s - 0.37) / 0.13, (vNorm + 0.04) / 0.12);
+        const p3 = Math.hypot((s - 0.55) / 0.09, (vNorm - 0.02) / 0.09);
+        let patch = 0;
+        if (p1 < 0.85 || p3 < 0.85) patch = 2;
+        else if (p1 < 1.18 || p2 < 1.08 || p3 < 1.12) patch = 1;
+
+        sample.flag = flag;
+        sample.shade = clamp(shade, 0.18, 1);
+        sample.patch = patch;
+        return true;
+      }
+
+      const finTip = bestSign > 0 ? finTipRight : finTipLeft;
+      if (
+        inTriangle(u, a, L * 0.2, 0, L * 0.37, 0, L * 0.4, finTip) ||
+        (u >= L * 0.23 &&
+          u <= L * 0.41 &&
+          Math.hypot(
+            (u - L * 0.32) / (L * 0.09),
+            (a - finTip * 0.56) / (finTip * 0.46)
+          ) <= 1)
+      ) {
+        sample.flag = FLAG_FIN;
+        sample.shade = 0.52;
+        sample.patch = 0;
+        return true;
+      }
+
+      return false;
+    };
+
+    const drawFrame = () => {
+      const L = koi.length;
+      const n = koi.nodes;
+      const swim = clamp(koi.speed / 22, 0.7, 1.3);
+
+      for (let k = 0; k < SPINE_NODES; k++) {
+        const s = k / (SPINE_NODES - 1);
+        const a = Math.max(0, k - 1);
+        const b = Math.min(SPINE_NODES - 1, k + 1);
+        let tx = n[a * 2] - n[b * 2];
+        let ty = n[a * 2 + 1] - n[b * 2 + 1];
+        const tl = Math.hypot(tx, ty) || 1;
+        tx /= tl;
+        ty /= tl;
+        const amp = L * 0.1 * (0.06 + 0.94 * Math.pow(s, 1.85)) * swim;
+        const off = amp * Math.sin(koi.phase - s * 4.5);
+        renderSpine[k * 2] = n[k * 2] - ty * off;
+        renderSpine[k * 2 + 1] = n[k * 2 + 1] + tx * off;
+      }
+
+      arc[0] = 0;
+      for (let k = 1; k < SPINE_NODES; k++) {
+        arc[k] =
+          arc[k - 1] +
+          Math.hypot(
+            renderSpine[k * 2] - renderSpine[(k - 1) * 2],
+            renderSpine[k * 2 + 1] - renderSpine[(k - 1) * 2 + 1]
+          );
+      }
+      arcTotal = arc[SPINE_NODES - 1] || 1;
+
+      const bank = clamp(koi.turn * 0.4, -0.3, 0.3);
+      const finTipRight = L * 0.28 * (1 - bank);
+      const finTipLeft = L * 0.28 * (1 + bank);
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (let k = 0; k < SPINE_NODES; k++) {
+        minX = Math.min(minX, renderSpine[k * 2]);
+        maxX = Math.max(maxX, renderSpine[k * 2]);
+        minY = Math.min(minY, renderSpine[k * 2 + 1]);
+        maxY = Math.max(maxY, renderSpine[k * 2 + 1]);
+      }
+
+      const cols = Math.ceil(width / cw);
+      const rows = Math.ceil(height / ch);
+      const reach = L * 0.36;
+      const c0 = Math.max(0, Math.floor((minX - reach) / cw));
+      const c1 = Math.min(cols - 1, Math.floor((maxX + reach) / cw));
+      const r0 = Math.max(0, Math.floor((minY - reach) / ch));
+      const r1 = Math.min(rows - 1, Math.floor((maxY + reach) / ch));
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (c0 > c1 || r0 > r1) return;
+
+      whiteBright.length = 0;
+      whiteDim.length = 0;
+      orangeBright.length = 0;
+      orangeDim.length = 0;
+      redBright.length = 0;
+      redDim.length = 0;
+
+      const halfW = cw / 2;
+      const halfH = ch / 2;
+      const skipBeyond = reach + Math.hypot(cw, ch);
+
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const x = c * cw;
+          const y = r * ch;
+          const cx = x + halfW;
+          const cy = y + halfH;
+          const centerHit = sampleKoi(cx, cy, L, finTipLeft, finTipRight);
+          if (!centerHit && sample.dist > skipBeyond) continue;
+
+          const flag = sample.flag;
+          const shade = sample.shade;
+          const patch = sample.patch;
+          const s = sample.s;
+          const v = sample.v;
+
+          let hits = centerHit ? 1 : 0;
+          for (let k = 0; k < SUBSAMPLES.length; k += 2) {
+            if (
+              sampleKoi(
+                x + SUBSAMPLES[k] * cw,
+                y + SUBSAMPLES[k + 1] * ch,
+                L,
+                finTipLeft,
+                finTipRight
+              )
+            ) {
+              hits++;
+            }
+          }
+          if (hits === 0) continue;
+          const coverage = hits / 5;
+          const isSolid = centerHit && coverage >= 0.4;
+
+          let radius: number;
+          let isDim = false;
+
+          if (!isSolid) {
+            radius = 0.78 + coverage * 0.4;
+            isDim = true;
+          } else if (flag === FLAG_EYE) {
+            radius = 0.9;
+            isDim = true;
+          } else if (flag === FLAG_RIDGE) {
+            radius = 3.45;
+          } else if (flag === FLAG_FIN) {
+            const b = clamp(shade, 0.18, 0.85);
+            radius = 0.85 + b * 2.15;
+            if (radius <= 1.35) isDim = true;
+          } else {
+            const jitter =
+              (hash3(Math.round(s * 40), Math.round(v / cw), 31) - 0.5) * 0.08;
+            const b = clamp(shade + jitter, 0.12, 1);
+            radius = 0.85 + b * 2.6;
+            if (radius <= 1.35) isDim = true;
+          }
+
+          if (patch === 1) {
+            (isDim ? orangeDim : orangeBright).push(cx, cy, radius);
+          } else if (patch === 2) {
+            (isDim ? redDim : redBright).push(cx, cy, radius);
+          } else {
+            (isDim ? whiteDim : whiteBright).push(cx, cy, radius);
+          }
+        }
+      }
+
+      layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+      layerCtx.clearRect(0, 0, layer.width, layer.height);
+      layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const isDark = themeRef.current === "dark";
+      const whiteFill = isDark ? "#ffffff" : "#d8d0c4";
+      const whiteDimFill = isDark
+        ? "rgba(255,255,255,0.6)"
+        : "rgba(216,208,196,0.6)";
+
+      fillBatchedDots(layerCtx, whiteDim, whiteDimFill);
+      fillBatchedDots(layerCtx, whiteBright, whiteFill);
+      fillBatchedDots(layerCtx, orangeDim, "rgba(255,138,61,0.6)");
+      fillBatchedDots(layerCtx, orangeBright, "#ff8a3d");
+      fillBatchedDots(layerCtx, redDim, "rgba(255,90,54,0.6)");
+      fillBatchedDots(layerCtx, redBright, "#ff5a36");
+
+      ctx.save();
+      ctx.globalAlpha = isDark ? 0.94 : 0.85;
+      if (isDark) {
+        ctx.save();
+        ctx.filter = "blur(4px)";
+        ctx.globalAlpha = 0.3;
+        ctx.drawImage(layer, 0, 0);
+        ctx.restore();
+      }
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
+
+      // Fade koi smoothly to ~35% inside the content column (dark and light modes)
+      applyContentColumnFade(ctx, width, height, dpr);
+    };
+
+    const schedule = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (disposed || isHidden || isPaused) return;
+      lastTs = performance.now();
+      acc = 0;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const tick = (now: number) => {
+      if (disposed || isHidden || isPaused) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+      lastTs = now;
+      acc += dt;
+      let steps = 0;
+      while (acc >= STEP_DT && steps < MAX_STEPS) {
+        stepKoi(STEP_DT);
+        acc -= STEP_DT;
+        steps++;
+      }
+      if (steps === MAX_STEPS) acc = 0;
+      drawFrame();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onVisibilityChange = () => {
+      isHidden = document.hidden;
+      if (isHidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        schedule();
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      pointer.x = x;
+      pointer.y = y;
+      pointer.active =
+        e.pointerType !== "touch" &&
+        x >= 0 &&
+        y >= 0 &&
+        x <= rect.width &&
+        y <= rect.height;
+    };
+
+    const onPointerLeave = () => {
+      pointer.active = false;
+    };
+
+    const ro = new ResizeObserver(() => {
+      resize();
+      drawFrame();
+    });
+    ro.observe(canvas);
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("blur", onPointerLeave);
+
+    resize();
+    drawFrame();
+    schedule();
+
+    engineRef.current = {
+      setPaused: (nextPaused: boolean) => {
+        isPaused = nextPaused;
+        if (isPaused) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          drawFrame();
+        } else {
+          schedule();
+        }
+      },
+      redraw: () => drawFrame(),
+    };
+
+    return () => {
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pointermove", onPointerMove);
+      document.documentElement.removeEventListener(
+        "pointerleave",
+        onPointerLeave
+      );
+      window.removeEventListener("blur", onPointerLeave);
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.redraw();
+  }, [theme]);
+
+  useEffect(() => {
+    engineRef.current?.setPaused(paused);
+  }, [paused]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="fixed inset-0 w-full h-full z-0 pointer-events-none select-none"
+    />
+  );
+}

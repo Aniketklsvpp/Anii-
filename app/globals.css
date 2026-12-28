@@ -5,25 +5,38 @@
   --bg-gradient: none;
   --text: #111111;
   --muted: #555555;
+  --link: inherit;
+  --badge-text: #555555;
+  --badge-border: rgba(17, 17, 17, 0.12);
   --nav-bg: rgba(255, 255, 255, 0.92);
   --border: rgba(17, 17, 17, 0.12);
   --divider: #e5e5e5;
   --tile-bg: #3f4552;
   --tile-text: #ffffff;
   --body-shadow: none;
+  --column-backdrop: none;
 }
 
 html.dark {
   --bg: #0b1a3a;
   --bg-gradient: linear-gradient(160deg, #0b1a3a 0%, #0d2346 52%, #0a2d42 100%);
-  --text: #e8eefc;
-  --muted: #8a96b0;
+  --text: #f2f5ff;
+  --muted: #b4c0dc;
+  --link: #ffffff;
+  --badge-text: #d0d8ee;
+  --badge-border: rgba(255, 255, 255, 0.25);
   --nav-bg: rgba(15, 30, 60, 0.85);
-  --border: rgba(255, 255, 255, 0.12);
-  --divider: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.16);
+  --divider: rgba(255, 255, 255, 0.14);
   --tile-bg: #e8eefc;
   --tile-text: #0b1a3a;
-  --body-shadow: 0 0 8px rgba(11, 26, 58, 0.8);
+  --body-shadow: 0 0 6px rgba(11, 26, 58, 0.95), 0 0 14px rgba(11, 26, 58, 0.8);
+  --column-backdrop: radial-gradient(
+    ellipse 64% 72% at 50% 48%,
+    rgba(11, 26, 58, 0.45) 0%,
+    rgba(11, 26, 58, 0.26) 52%,
+    rgba(11, 26, 58, 0) 100%
+  );
 }
 
 html {
@@ -60,7 +73,7 @@ body {
   color: var(--muted);
 }
 
-/* Links: keep text color unchanged, subtle underline on hover */
+/* Links: bright white in dark mode, inherit in light mode, subtle underline on hover */
 .portfolio-link {
   color: inherit;
   text-decoration: none;
@@ -69,6 +82,18 @@ body {
 }
 
 .portfolio-link:hover {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+.portfolio-accent-link {
+  color: var(--link);
+  text-decoration: none;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+.portfolio-accent-link:hover {
   text-decoration: underline;
   text-decoration-color: currentColor;
 }

@@ -3,7 +3,7 @@
  * Copyright (c) 2026 drewdi — see ./LICENSE for full license text.
  */
 
-import { clamp, hash3, smoothstep } from "./math";
+import { applyContentColumnFade, clamp, hash3, smoothstep } from "./math";
 import { SHARK_NODES, type Shark, type SharkKind, type World } from "./world";
 
 const ALPHA_LEVELS = 6;
@@ -26,78 +26,36 @@ interface Palette {
   fish: [number, number, number];
   wake: [number, number, number];
   wakeAlpha: number;
-  glyphLit: string;
-  glyphShadow: string;
-  eye: string;
-  fleck: string;
-  spot: string;
-  mouth: string;
-  tone: (level: number, tr: number, tg: number, tb: number) => string;
-  glow: string | null;
+  dotBright: string;
+  dotDim: string;
+  hasGlow: boolean;
   globalOpacity: number;
 }
 
-const PAPER = [247, 246, 243];
-const INK = [35, 35, 35];
-
 const PALETTES: Record<Theme, Palette> = {
-  // Dark navy-to-teal scene with glowing white ASCII sharks
+  // Dark navy-to-teal scene with pure white halftone dot-matrix sharks
   dark: {
-    grid: "rgba(232,238,252,0.045)",
+    grid: "rgba(232,238,252,0.035)",
     fish: [220, 238, 255],
     wake: [110, 230, 255],
-    wakeAlpha: 0.9,
-    glyphLit: "#0b1a3a",
-    glyphShadow: "#132a52",
-    eye: "#88a4cc",
-    fleck: "#ffffff",
-    spot: "#ffffff",
-    mouth: "#d9ecff",
-    tone: (level, tr, tg, tb) => {
-      // Luminous white/ice-teal range so sharks glow cleanly against #0b1a3a
-      const boosted = 145 + (level / 255) * 110;
-      const r = Math.min(255, Math.round(boosted * Math.max(0.92, tr)));
-      const g = Math.min(255, Math.round(boosted * Math.max(0.96, tg)));
-      const b = Math.min(255, Math.round(boosted * Math.max(1.0, tb) + 8));
-      return `rgb(${r},${g},${b})`;
-    },
-    glow: "rgba(180, 235, 255, 0.55)",
-    globalOpacity: 0.88,
+    wakeAlpha: 0.75,
+    dotBright: "#ffffff",
+    dotDim: "rgba(255,255,255,0.6)",
+    hasGlow: true,
+    globalOpacity: 0.92,
   },
-  // Dimmer graphite sharks with no glow in light mode
+  // Dark halftone dots (#1a1a1a) on light background, no glow
   light: {
-    grid: "rgba(35,35,35,0.06)",
+    grid: "rgba(35,35,35,0.05)",
     fish: [35, 35, 35],
     wake: [55, 85, 130],
     wakeAlpha: 0.35,
-    glyphLit: "#232323",
-    glyphShadow: "#161616",
-    eye: "#f7f6f3",
-    fleck: "#f7f6f3",
-    spot: "#f7f6f3",
-    mouth: "#f7f6f3",
-    tone: (level, tr, tg, tb) => {
-      const k = clamp(level / 255, 0, 1);
-      const ch = (i: number, t: number) =>
-        Math.max(
-          0,
-          Math.min(
-            PAPER[i],
-            Math.round((INK[i] + (PAPER[i] - INK[i]) * k) * (1 + (t - 1) * 0.5))
-          )
-        );
-      return `rgb(${ch(0, tr)},${ch(1, tg)},${ch(2, tb)})`;
-    },
-    glow: null,
-    globalOpacity: 0.35,
+    dotBright: "#1a1a1a",
+    dotDim: "rgba(26,26,26,0.6)",
+    hasGlow: false,
+    globalOpacity: 0.78,
   },
 };
-
-const SKIN_RAMP = ":;t%SX8#@";
-const FIN_GLYPHS = "%;tS:";
-const RIDGE_GLYPHS = "@8%";
-const EDGE_HEAVY = ":;";
-const EDGE_LIGHT = ".',`";
 
 const FLAG_BODY = 1;
 const FLAG_EDGE = 2;
@@ -105,12 +63,9 @@ const FLAG_FIN = 3;
 const FLAG_RIDGE = 4;
 const FLAG_EYE = 5;
 const FLAG_MARK = 6;
-const MARK_GLYPHS = "#%@";
 const FLAG_SPOT = 7;
 const FLAG_FLECK = 8;
 const FLAG_MOUTH = 9;
-const SPOT_GLYPHS = "oo°";
-const FLECK_GLYPHS = "·°·";
 
 const SUBSAMPLES = [0.25, 0.3, 0.75, 0.3, 0.25, 0.72, 0.75, 0.72];
 
@@ -445,6 +400,8 @@ export class AsciiRenderer {
   private frameId = 0;
   private fishBuckets: number[][] = FISH_ALPHAS.map(() => []);
   private fishStyles: string[] = [];
+  private brightDots: number[] = [];
+  private dimDots: number[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d", { alpha: true });
@@ -492,8 +449,10 @@ export class AsciiRenderer {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    this.cw = clamp(Math.round(width / 124), 8, 13);
-    this.ch = Math.round(this.cw * 1.45);
+    const isMobile = width < 768;
+    // Dot-matrix grid: ~10x20px on desktop, ~12x22px on mobile
+    this.cw = isMobile ? 12 : 10;
+    this.ch = isMobile ? 22 : 20;
     this.cols = Math.ceil(width / this.cw);
     this.rows = Math.ceil(height / this.ch);
 
@@ -552,7 +511,6 @@ export class AsciiRenderer {
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.drawImage(this.bg, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     ctx.save();
@@ -561,13 +519,23 @@ export class AsciiRenderer {
     this.markFish(world);
     this.drawDots(t);
 
-    ctx.font = `600 ${Math.round(ch * 0.74)}px ${this.fontFamily}`;
+    ctx.font = `600 ${Math.round(ch * 0.55)}px ${this.fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
     this.drawFish();
-    this.drawSharksWithGlow(t);
+    this.drawSharksWithGlow();
 
+    ctx.restore();
+
+    // Smoothly fade sharks, small fish, and wakes behind the content column
+    applyContentColumnFade(ctx, this.width, this.height, dpr);
+
+    // Draw the faint cell grid behind the faded creatures
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.drawImage(this.bg, 0, 0);
     ctx.restore();
   }
 
@@ -983,30 +951,28 @@ export class AsciiRenderer {
     }
   }
 
-  private drawSharksWithGlow(t: number) {
+  private drawSharksWithGlow() {
     const { ctx, sharkCtx, sharkLayer, dpr, palette } = this;
     sharkCtx.setTransform(1, 0, 0, 1, 0, 0);
     sharkCtx.clearRect(0, 0, sharkLayer.width, sharkLayer.height);
     sharkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sharkCtx.font = ctx.font;
-    sharkCtx.textAlign = "center";
-    sharkCtx.textBaseline = "middle";
 
-    this.drawSharksInto(sharkCtx, t);
+    this.drawSharksInto(sharkCtx);
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (palette.glow) {
-      ctx.shadowColor = palette.glow;
-      ctx.shadowBlur = Math.round(14 * dpr);
+    if (palette.hasGlow) {
+      ctx.save();
+      ctx.filter = "blur(4px)";
+      ctx.globalAlpha = palette.globalOpacity * 0.3;
       ctx.drawImage(sharkLayer, 0, 0);
-      ctx.shadowBlur = 0;
+      ctx.restore();
     }
     ctx.drawImage(sharkLayer, 0, 0);
     ctx.restore();
   }
 
-  private drawSharksInto(g: CanvasRenderingContext2D, t: number) {
+  private drawSharksInto(g: CanvasRenderingContext2D) {
     const {
       cols,
       rows,
@@ -1014,89 +980,89 @@ export class AsciiRenderer {
       ch,
       sharkFlag,
       sharkShade,
-      sharkKey,
       sharkDepth,
-      sharkKind,
       palette,
+      brightDots,
+      dimDots,
     } = this;
+
+    brightDots.length = 0;
+    dimDots.length = 0;
+
     const n = cols * rows;
+    const halfW = cw / 2;
+    const halfH = ch / 2;
+
     for (let i = 0; i < n; i++) {
       const flag = sharkFlag[i];
       if (!flag) continue;
       const col = i % cols;
       const row = (i / cols) | 0;
-      const x = col * cw;
-      const y = row * ch;
-      const key = sharkKey[i];
+      const cx = col * cw + halfW;
+      const cy = row * ch + halfH;
       const shade = sharkShade[i];
-      const dim = 0.72 + 0.28 * sharkDepth[i];
-      const [tr, tg, tb] = SHAPES[KINDS[sharkKind[i]]].tint;
+      const depthScale = 0.85 + 0.15 * sharkDepth[i];
 
-      const tick = Math.floor(t * 2.4 + (key % 997) / 97);
-      const roll = hash3(key, tick, 7);
+      let radius: number;
+      let isDim = false;
 
       if (flag === FLAG_EDGE) {
-        const set = shade >= 0.5 ? EDGE_HEAVY : EDGE_LIGHT;
-        const lum = (110 + shade * 110) * dim;
-        g.fillStyle = palette.tone(lum, tr, tg, tb);
-        g.fillText(
-          set[(key >>> 8) % set.length],
-          x + cw / 2,
-          y + ch / 2 + 1
-        );
-        continue;
-      }
-
-      let level: number;
-      let glyph: string;
-      if (flag === FLAG_RIDGE) {
-        level = 240;
-        glyph = RIDGE_GLYPHS[(key >>> 8) % RIDGE_GLYPHS.length];
+        radius = (0.75 + shade * 0.35) * depthScale;
+        isDim = true;
       } else if (flag === FLAG_EYE) {
-        level = 24;
-        glyph = "o";
+        radius = 0.9 * depthScale;
+        isDim = true;
+      } else if (flag === FLAG_RIDGE) {
+        radius = 3.45 * depthScale;
       } else if (flag === FLAG_MARK) {
-        level = 36 + shade * 30;
-        glyph = MARK_GLYPHS[(key >>> 8) % MARK_GLYPHS.length];
+        radius = (1.1 + shade * 0.8) * depthScale;
+        isDim = true;
       } else if (flag === FLAG_SPOT || flag === FLAG_FLECK) {
-        level = 60 + shade * 130;
-        glyph =
-          flag === FLAG_SPOT
-            ? SPOT_GLYPHS[(key >>> 8) % SPOT_GLYPHS.length]
-            : FLECK_GLYPHS[(key >>> 8) % FLECK_GLYPHS.length];
+        radius = (2.1 + shade * 1.1) * depthScale;
       } else if (flag === FLAG_MOUTH) {
-        level = 90;
-        glyph = "=";
+        radius = 1.4 * depthScale;
       } else if (flag === FLAG_FIN) {
-        level = 64 + shade * 120;
-        glyph = FIN_GLYPHS[(key >>> 8) % FIN_GLYPHS.length];
+        const b = clamp(shade, 0.15, 0.85);
+        radius = (0.85 + b * 2.15) * depthScale;
+        if (radius <= 1.35) isDim = true;
       } else {
-        level = 60 + shade * 170;
-        const jitter = ((key >>> 4) % 3) - 1;
-        glyph =
-          SKIN_RAMP[
-            clamp(
-              Math.floor((1 - shade) * 8.99) + jitter,
-              0,
-              SKIN_RAMP.length - 1
-            )
-          ];
+        const b = clamp(shade, 0.08, 1);
+        radius = (0.85 + b * 2.6) * depthScale;
+        if (radius <= 1.35) isDim = true;
       }
 
-      level *= dim;
-      g.fillStyle = palette.tone(level, tr, tg, tb);
-      g.fillRect(x + 1, y + 1, cw - 1, ch - 1);
+      if (isDim) {
+        dimDots.push(cx, cy, radius);
+      } else {
+        brightDots.push(cx, cy, radius);
+      }
+    }
 
-      let color: string;
-      if (flag === FLAG_EYE) color = palette.eye;
-      else if (flag === FLAG_MARK) color = palette.tone(80, tr, tg, tb);
-      else if (flag === FLAG_SPOT || flag === FLAG_FLECK) color = palette.spot;
-      else if (flag === FLAG_MOUTH) color = palette.mouth;
-      else if (roll < 0.14) color = palette.fleck;
-      else color = shade > 0.55 ? palette.glyphLit : palette.glyphShadow;
+    const TAU = Math.PI * 2;
+    if (dimDots.length > 0) {
+      g.fillStyle = palette.dotDim;
+      g.beginPath();
+      for (let k = 0; k < dimDots.length; k += 3) {
+        const x = dimDots[k];
+        const y = dimDots[k + 1];
+        const r = dimDots[k + 2];
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, TAU);
+      }
+      g.fill();
+    }
 
-      g.fillStyle = color;
-      g.fillText(glyph, x + cw / 2, y + ch / 2 + 1);
+    if (brightDots.length > 0) {
+      g.fillStyle = palette.dotBright;
+      g.beginPath();
+      for (let k = 0; k < brightDots.length; k += 3) {
+        const x = brightDots[k];
+        const y = brightDots[k + 1];
+        const r = brightDots[k + 2];
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, TAU);
+      }
+      g.fill();
     }
   }
 

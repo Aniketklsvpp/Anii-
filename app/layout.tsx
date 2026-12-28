@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
 import { PortfolioProvider } from "@/components/PortfolioProvider";
 import SharkBackground from "@/components/SharkBackground";
+import KoiFish from "@/components/KoiFish";
 import "./globals.css";
 
 const jetbrainsMono = JetBrains_Mono({
@@ -70,6 +71,7 @@ export default function RootLayout({
       <body className="min-h-screen antialiased bg-transparent selection:bg-[#6f86c9]/25">
         <PortfolioProvider>
           <SharkBackground />
+          <KoiFish />
           <div className="relative z-[1]">{children}</div>
         </PortfolioProvider>
       </body>

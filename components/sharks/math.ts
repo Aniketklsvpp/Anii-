@@ -61,3 +61,55 @@ export function current(
     (-K1 * Math.cos(a) * Math.cos(b) - 0.5 * K3 * Math.cos(c)) * CURRENT_SCALE;
   return out;
 }
+
+/**
+ * Smoothly fades a canvas layer to ~35% opacity behind the centered content column
+ * (80px feathered edge), keeping full brightness in the left and right margins.
+ */
+export function applyContentColumnFade(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  dpr: number,
+  columnWidth = 820,
+  fadeSpan = 80,
+  innerAlpha = 0.35
+) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "destination-in";
+
+  const W = Math.round(width * dpr);
+  const H = Math.round(height * dpr);
+  const halfCol = (Math.min(columnWidth, width) * dpr) / 2;
+  const halfFade = (fadeSpan * dpr) / 2;
+  const cx = W / 2;
+
+  const leftOuter = cx - halfCol - halfFade;
+  const leftInner = cx - halfCol + halfFade;
+  const rightInner = cx + halfCol - halfFade;
+  const rightOuter = cx + halfCol + halfFade;
+
+  if (W <= columnWidth * dpr || leftInner >= rightInner) {
+    ctx.fillStyle = `rgba(255,255,255,${innerAlpha})`;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    const s0 = clamp(leftOuter / W, 0, 1);
+    const s1 = clamp(leftInner / W, s0, 1);
+    const s2 = clamp(rightInner / W, s1, 1);
+    const s3 = clamp(rightOuter / W, s2, 1);
+
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    if (s0 > 0) grad.addColorStop(s0, "rgba(255,255,255,1)");
+    grad.addColorStop(s1, `rgba(255,255,255,${innerAlpha})`);
+    grad.addColorStop(s2, `rgba(255,255,255,${innerAlpha})`);
+    if (s3 < 1) grad.addColorStop(s3, "rgba(255,255,255,1)");
+    grad.addColorStop(1, "rgba(255,255,255,1)");
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  ctx.restore();
+}
