@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Jersey_15, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Goldman, Jersey_15, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
 import { PortfolioProvider } from "@/components/PortfolioProvider";
 import SharkBackground from "@/components/SharkBackground";
 import KoiFish from "@/components/KoiFish";
@@ -25,9 +25,23 @@ const jersey15 = Jersey_15({
   display: "swap",
 });
 
+const goldman = Goldman({
+  subsets: ["latin"],
+  weight: "700",
+  variable: "--font-section",
+  display: "swap",
+});
+
 const siteTitle = "Aniket Hubballi — AI & Full-Stack Developer";
 const siteDescription =
   "Portfolio of Aniket Hubballi — AI systems, security, and full-stack software engineering. Computer Science @ BMSIT, Bengaluru.";
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b1a3a" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: siteTitle,
@@ -70,7 +84,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable} ${jersey15.variable}`}
+      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable} ${jersey15.variable} ${goldman.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

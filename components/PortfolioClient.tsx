@@ -146,6 +146,21 @@ function GitHubIcon() {
   );
 }
 
+function AnthropicIcon() {
+  return (
+    <svg
+      width="20"
+      height="16"
+      viewBox="0 0 24 16"
+      fill="currentColor"
+      aria-hidden="true"
+      className="shrink-0 w-[18px] h-[15px] sm:w-[20px] sm:h-[16px]"
+    >
+      <path d="M9.6 2.2h2.2l4.1 11.6h-2.2l-1-2.9H7.8l-1 2.9H4.6l5-11.6Zm.7 3.5-1.6 4.5h3.2l-1.6-4.5Zm4.8-3.5h2.1l4.1 11.6h-2.1l-4.1-11.6Z" />
+    </svg>
+  );
+}
+
 function ChainLinkIcon({ className = "" }: { className?: string }) {
   return (
     <svg
@@ -223,53 +238,53 @@ function TiledHeading({
       ref={headingRef}
       id={id}
       aria-label={title}
-      className="inline-flex flex-wrap items-center gap-[2px] select-none"
+      className="inline-flex flex-wrap items-center gap-0 select-none font-section font-bold text-[34px] sm:text-[46px] leading-none tracking-[-0.04em] lowercase text-[var(--text)]"
     >
-      {letters.map((char, idx) => (
-        <span
-          key={`${id}-${idx}`}
-          aria-hidden="true"
-          style={
-            disableMotion || !triggered
-              ? undefined
-              : { animationDelay: `${idx * 70}ms` }
-          }
-          className={`inline-flex items-center justify-center w-[30px] h-[30px] sm:w-[38px] sm:h-[38px] rounded-[3px] font-heading font-normal text-[20px] sm:text-[24px] leading-none lowercase bg-[var(--tile-bg)] text-[var(--tile-text)] [text-shadow:none] ${
-            disableMotion
-              ? "opacity-100 scale-100"
-              : triggered
-                ? "tile-pop tile-pop-active"
-                : "tile-pop"
-          }`}
-        >
+      <span
+        aria-hidden="true"
+        className={`inline-block mr-1.5 sm:mr-2 w-[9px] h-[9px] sm:w-[12px] sm:h-[12px] rounded-full bg-current shrink-0 ${
+          disableMotion
+            ? "opacity-100 scale-100"
+            : triggered
+              ? "tile-pop tile-pop-active"
+              : "tile-pop"
+        }`}
+      />
+
+      {letters.map((char, idx) =>
+        char === " " ? (
+          <span key={`${id}-${idx}`} aria-hidden="true" className="w-2.5 sm:w-3.5" />
+        ) : (
           <span
+            key={`${id}-${idx}`}
+            aria-hidden="true"
             style={
               disableMotion || !triggered
                 ? undefined
-                : { animationDelay: `${idx * 70 + 40}ms` }
+                : { animationDelay: `${(idx + 1) * 70}ms` }
             }
-            className={
+            className={`inline-block ${
               disableMotion
-                ? "opacity-100"
+                ? "opacity-100 scale-100"
                 : triggered
-                  ? "tile-letter tile-letter-active"
-                  : "tile-letter"
-            }
+                  ? "tile-pop tile-pop-active"
+                  : "tile-pop"
+            }`}
           >
             {char}
           </span>
-        </span>
-      ))}
+        )
+      )}
 
       {!disableMotion && triggered && (
         <span
           aria-hidden="true"
           style={
             {
-              "--cursor-fade-delay": `${cursorFadeDelayMs}ms`,
+              "--cursor-fade-delay": `${cursorFadeDelayMs + 70}ms`,
             } as CSSProperties
           }
-          className="inline-block ml-1 w-[10px] h-[22px] sm:w-[12px] sm:h-[28px] rounded-[2px] bg-[var(--tile-bg)] heading-block-cursor heading-block-cursor-active"
+          className="inline-block ml-1.5 w-[10px] h-[28px] sm:w-[12px] sm:h-[36px] rounded-[2px] bg-current heading-block-cursor heading-block-cursor-active"
         />
       )}
     </h2>
@@ -298,6 +313,19 @@ const SKILLS = [
   },
 ] as const;
 
+const EDUCATION_ROWS = [
+  {
+    period: PROFILE.beYear,
+    degree:
+      "b.e. computer science engineering — bms institute of technology, bengaluru",
+  },
+  {
+    period: "2020–2023",
+    degree:
+      "diploma in computer science engineering — kls shri vasantrao potdar polytechnic, belagavi",
+  },
+] as const;
+
 export default function PortfolioClient() {
   const { theme, paused, mounted, toggleTheme, togglePaused } = usePortfolio();
   const [expandedProject, setExpandedProject] = useState<
@@ -310,19 +338,6 @@ export default function PortfolioClient() {
   const toggleProject = (id: "tars" | "vega-miti" | "clutch" | "svayam") => {
     setExpandedProject((prev) => (prev === id ? null : id));
   };
-
-  const educationRows = [
-    {
-      period: PROFILE.beYear,
-      degree:
-        "b.e. computer science engineering — bms institute of technology, bengaluru",
-    },
-    {
-      period: "2020–2023",
-      degree:
-        "diploma in computer science engineering — kls shri vasantrao potdar polytechnic, belagavi",
-    },
-  ];
 
   return (
     <>
@@ -845,7 +860,7 @@ export default function PortfolioClient() {
                     <strong className="font-semibold text-[var(--link)]">
                       odoo x make-a-ton 9.0 — finalist
                     </strong>{" "}
-                    · built{" "}
+                    · built the overall UI for{" "}
                     <a
                       href="#project-clutch"
                       onClick={(e) => {
@@ -862,8 +877,7 @@ export default function PortfolioClient() {
                     >
                       CLUTCH
                     </a>
-                    , a driving school management system, with my team (I built
-                    the overall UI).
+                    , a team-built driving school management platform.
                   </div>
                 </div>
               </RevealItem>
@@ -884,6 +898,54 @@ export default function PortfolioClient() {
                       cyber job simulation
                     </a>{" "}
                     · forage
+                  </div>
+                </div>
+              </RevealItem>
+            </div>
+          </FadeSection>
+
+          {/* Licenses & Certifications */}
+          <FadeSection
+            id="certifications"
+            ariaLabelledBy="certifications-heading"
+            disableMotion={disableUiMotion}
+            className="space-y-4"
+          >
+            <TiledHeading
+              id="certifications-heading"
+              title="licenses & certifications"
+              disableMotion={disableUiMotion}
+            />
+
+            <div>
+              <RevealItem index={0}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    <AnthropicIcon />
+                    <span>anthropic</span>
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    <a
+                      href="https://verify.skilljar.com/c/rb9sevfnhpbt"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="portfolio-accent-link"
+                    >
+                      Certificate of Completion: AI Fluency Framework &amp;
+                      Foundations
+                    </a>
+                  </div>
+                </div>
+              </RevealItem>
+
+              <RevealItem index={1}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    <LinkedInIcon />
+                    <span>linkedin</span>
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    What Is Generative AI
                   </div>
                 </div>
               </RevealItem>
@@ -933,7 +995,7 @@ export default function PortfolioClient() {
             />
 
             <div>
-              {educationRows.map((row, idx) => (
+              {EDUCATION_ROWS.map((row, idx) => (
                 <RevealItem key={row.degree} index={idx}>
                   <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
                     <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
@@ -962,10 +1024,12 @@ export default function PortfolioClient() {
             />
 
             <RevealItem index={0}>
-              <p className="text-[16px] sm:text-[18px] leading-[1.6]">
-                open to QA testing internships and web development roles. say
-                hi.
-              </p>
+              <div className="space-y-1 text-[16px] sm:text-[18px] leading-[1.6]">
+                <p>open to QA testing internships and web development roles.</p>
+                <p className="text-muted">
+                  looking to hire or just want to say hi? reach out to me.
+                </p>
+              </div>
             </RevealItem>
 
             <RevealItem index={1}>
@@ -974,7 +1038,7 @@ export default function PortfolioClient() {
                   href="mailto:hubballianiket@gmail.com"
                   className="portfolio-accent-link"
                 >
-                  email
+                  hubballianiket@gmail.com
                 </a>
                 <span aria-hidden="true" className="text-muted opacity-60">
                   ·

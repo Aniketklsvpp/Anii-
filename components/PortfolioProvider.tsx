@@ -4,9 +4,12 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
+  type MutableRefObject,
   type ReactNode,
 } from "react";
+import type { Shark } from "@/components/sharks/world";
 
 export type ThemeMode = "light" | "dark";
 
@@ -18,6 +21,7 @@ interface PortfolioContextValue {
   paused: boolean;
   reducedMotion: boolean;
   mounted: boolean;
+  sharksRef: MutableRefObject<readonly Shark[]>;
   toggleTheme: () => void;
   togglePaused: () => void;
 }
@@ -29,6 +33,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
+  const sharksRef = useRef<readonly Shark[]>([]);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains("dark");
@@ -93,6 +98,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         paused,
         reducedMotion,
         mounted,
+        sharksRef,
         toggleTheme,
         togglePaused,
       }}

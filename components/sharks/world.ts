@@ -541,13 +541,13 @@ export class World {
 
       for (const other of sharks) {
         if (other === sh) continue;
-        for (let k = 0; k < SHARK_NODES; k += 4) {
+        for (let k = 0; k < SHARK_NODES; k += 2) {
           const ox = hx - other.nodes[k * 2];
           const oy = hy - other.nodes[k * 2 + 1];
           const d = Math.hypot(ox, oy);
-          const range = (L + other.length) * 0.45;
+          const range = (L + other.length) * 0.52;
           if (d < range && d > 1e-3) {
-            const w = (1 - d / range) * 3;
+            const w = (1 - d / range) * 4.5;
             dx += (ox / d) * w;
             dy += (oy / d) * w;
           }

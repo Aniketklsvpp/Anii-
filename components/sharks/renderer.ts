@@ -421,7 +421,14 @@ export class AsciiRenderer {
   private bucketOf = new Uint8Array(0);
   private bucketOrder = new Int32Array(0);
   private bucketCounts = new Int32Array(DOT_RGB.length * ALPHA_LEVELS + 1);
+  private bucketStarts = new Int32Array(DOT_RGB.length * ALPHA_LEVELS + 1);
+  private bucketCursor = new Int32Array(DOT_RGB.length * ALPHA_LEVELS + 1);
   private dotStyles: string[] = [];
+  private cachedFont = '600 12px ui-monospace, Menlo, monospace';
+  private dirtyC0 = 0;
+  private dirtyC1 = -1;
+  private dirtyR0 = 0;
+  private dirtyR1 = -1;
 
   private sharkFlag = new Uint8Array(0);
   private sharkShade = new Float32Array(0);
@@ -483,7 +490,10 @@ export class AsciiRenderer {
   }
 
   setFontFamily(family: string) {
-    if (family) this.fontFamily = family;
+    if (family) {
+      this.fontFamily = family;
+      this.cachedFont = `600 ${Math.round(this.ch * 0.74)}px ${this.fontFamily}`;
+    }
   }
 
   resize(width: number, height: number, dpr: number) {
@@ -496,6 +506,7 @@ export class AsciiRenderer {
     this.ch = Math.round(this.cw * 1.45);
     this.cols = Math.ceil(width / this.cw);
     this.rows = Math.ceil(height / this.ch);
+    this.cachedFont = `600 ${Math.round(this.ch * 0.74)}px ${this.fontFamily}`;
 
     this.canvas.width = Math.round(width * dpr);
     this.canvas.height = Math.round(height * dpr);
@@ -541,7 +552,7 @@ export class AsciiRenderer {
   }
 
   render(world: World, dt: number) {
-    const { ctx, dpr, cols, ch, palette } = this;
+    const { ctx, dpr, cols, palette } = this;
     if (cols === 0) return;
     const t = world.time;
 
@@ -560,7 +571,7 @@ export class AsciiRenderer {
     this.markFish(world);
     this.drawDots(t);
 
-    ctx.font = `600 ${Math.round(ch * 0.74)}px ${this.fontFamily}`;
+    ctx.font = this.cachedFont;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -880,6 +891,10 @@ export class AsciiRenderer {
       rows,
     } = this;
     sharkFlag.fill(0);
+    this.dirtyC0 = cols;
+    this.dirtyC1 = -1;
+    this.dirtyR0 = rows;
+    this.dirtyR1 = -1;
 
     for (const sh of sharks) {
       const L = sh.length;
@@ -938,6 +953,11 @@ export class AsciiRenderer {
       const r1 = Math.min(rows - 1, Math.floor((maxY + reach) / ch));
       if (c0 > c1 || r0 > r1) continue;
 
+      if (c0 < this.dirtyC0) this.dirtyC0 = c0;
+      if (c1 > this.dirtyC1) this.dirtyC1 = c1;
+      if (r0 < this.dirtyR0) this.dirtyR0 = r0;
+      if (r1 > this.dirtyR1) this.dirtyR1 = r1;
+
       const skipBeyond = reach + Math.hypot(cw, ch);
 
       for (let r = r0; r <= r1; r++) {
@@ -993,11 +1013,40 @@ export class AsciiRenderer {
   }
 
   private drawSharksWithGlow(t: number) {
-    const { ctx, sharkCtx, sharkLayer, dpr, palette } = this;
+    const {
+      ctx,
+      sharkCtx,
+      sharkLayer,
+      dpr,
+      palette,
+      cw,
+      ch,
+      dirtyC0,
+      dirtyC1,
+      dirtyR0,
+      dirtyR1,
+    } = this;
+    if (dirtyC0 > dirtyC1 || dirtyR0 > dirtyR1) return;
+
+    const pad = Math.ceil(22 * dpr);
+    const sx = Math.max(0, Math.floor(dirtyC0 * cw * dpr) - pad);
+    const sy = Math.max(0, Math.floor(dirtyR0 * ch * dpr) - pad);
+    const ex = Math.min(
+      sharkLayer.width,
+      Math.ceil((dirtyC1 + 1) * cw * dpr) + pad
+    );
+    const ey = Math.min(
+      sharkLayer.height,
+      Math.ceil((dirtyR1 + 1) * ch * dpr) + pad
+    );
+    const sw = ex - sx;
+    const sh = ey - sy;
+    if (sw <= 0 || sh <= 0) return;
+
     sharkCtx.setTransform(1, 0, 0, 1, 0, 0);
-    sharkCtx.clearRect(0, 0, sharkLayer.width, sharkLayer.height);
+    sharkCtx.clearRect(sx, sy, sw, sh);
     sharkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sharkCtx.font = ctx.font;
+    sharkCtx.font = this.cachedFont;
     sharkCtx.textAlign = "center";
     sharkCtx.textBaseline = "middle";
 
@@ -1008,17 +1057,16 @@ export class AsciiRenderer {
     if (palette.glow) {
       ctx.shadowColor = palette.glow;
       ctx.shadowBlur = Math.round(14 * dpr);
-      ctx.drawImage(sharkLayer, 0, 0);
+      ctx.drawImage(sharkLayer, sx, sy, sw, sh, sx, sy, sw, sh);
       ctx.shadowBlur = 0;
     }
-    ctx.drawImage(sharkLayer, 0, 0);
+    ctx.drawImage(sharkLayer, sx, sy, sw, sh, sx, sy, sw, sh);
     ctx.restore();
   }
 
   private drawSharksInto(g: CanvasRenderingContext2D, t: number) {
     const {
       cols,
-      rows,
       cw,
       ch,
       sharkFlag,
@@ -1027,85 +1075,90 @@ export class AsciiRenderer {
       sharkDepth,
       sharkKind,
       palette,
+      dirtyC0,
+      dirtyC1,
+      dirtyR0,
+      dirtyR1,
     } = this;
-    const n = cols * rows;
-    for (let i = 0; i < n; i++) {
-      const flag = sharkFlag[i];
-      if (!flag) continue;
-      const col = i % cols;
-      const row = (i / cols) | 0;
-      const x = col * cw;
+    for (let row = dirtyR0; row <= dirtyR1; row++) {
+      const rowOffset = row * cols;
       const y = row * ch;
-      const key = sharkKey[i];
-      const shade = sharkShade[i];
-      const dim = 0.72 + 0.28 * sharkDepth[i];
-      const [tr, tg, tb] = SHAPES[KINDS[sharkKind[i]]].tint;
+      for (let col = dirtyC0; col <= dirtyC1; col++) {
+        const i = rowOffset + col;
+        const flag = sharkFlag[i];
+        if (!flag) continue;
+        const x = col * cw;
+        const key = sharkKey[i];
+        const shade = sharkShade[i];
+        const dim = 0.72 + 0.28 * sharkDepth[i];
+        const [tr, tg, tb] = SHAPES[KINDS[sharkKind[i]]].tint;
 
-      const tick = Math.floor(t * 2.4 + (key % 997) / 97);
-      const roll = hash3(key, tick, 7);
+        const tick = Math.floor(t * 2.4 + (key % 997) / 97);
+        const roll = hash3(key, tick, 7);
 
-      if (flag === FLAG_EDGE) {
-        const set = shade >= 0.5 ? EDGE_HEAVY : EDGE_LIGHT;
-        const lum = (110 + shade * 110) * dim;
-        g.fillStyle = palette.tone(lum, tr, tg, tb);
-        g.fillText(
-          set[(key >>> 8) % set.length],
-          x + cw / 2,
-          y + ch / 2 + 1
-        );
-        continue;
+        if (flag === FLAG_EDGE) {
+          const set = shade >= 0.5 ? EDGE_HEAVY : EDGE_LIGHT;
+          const lum = (110 + shade * 110) * dim;
+          g.fillStyle = palette.tone(lum, tr, tg, tb);
+          g.fillText(
+            set[(key >>> 8) % set.length],
+            x + cw / 2,
+            y + ch / 2 + 1
+          );
+          continue;
+        }
+
+        let level: number;
+        let glyph: string;
+        if (flag === FLAG_RIDGE) {
+          level = 240;
+          glyph = RIDGE_GLYPHS[(key >>> 8) % RIDGE_GLYPHS.length];
+        } else if (flag === FLAG_EYE) {
+          level = 24;
+          glyph = "o";
+        } else if (flag === FLAG_MARK) {
+          level = 36 + shade * 30;
+          glyph = MARK_GLYPHS[(key >>> 8) % MARK_GLYPHS.length];
+        } else if (flag === FLAG_SPOT || flag === FLAG_FLECK) {
+          level = 60 + shade * 130;
+          glyph =
+            flag === FLAG_SPOT
+              ? SPOT_GLYPHS[(key >>> 8) % SPOT_GLYPHS.length]
+              : FLECK_GLYPHS[(key >>> 8) % FLECK_GLYPHS.length];
+        } else if (flag === FLAG_MOUTH) {
+          level = 90;
+          glyph = "=";
+        } else if (flag === FLAG_FIN) {
+          level = 64 + shade * 120;
+          glyph = FIN_GLYPHS[(key >>> 8) % FIN_GLYPHS.length];
+        } else {
+          level = 60 + shade * 170;
+          const jitter = ((key >>> 4) % 3) - 1;
+          glyph =
+            SKIN_RAMP[
+              clamp(
+                Math.floor((1 - shade) * 8.99) + jitter,
+                0,
+                SKIN_RAMP.length - 1
+              )
+            ];
+        }
+
+        level *= dim;
+        g.fillStyle = palette.tone(level, tr, tg, tb);
+        g.fillRect(x + 1, y + 1, cw - 1, ch - 1);
+
+        let color: string;
+        if (flag === FLAG_EYE) color = palette.eye;
+        else if (flag === FLAG_MARK) color = palette.tone(80, tr, tg, tb);
+        else if (flag === FLAG_SPOT || flag === FLAG_FLECK) color = palette.spot;
+        else if (flag === FLAG_MOUTH) color = palette.mouth;
+        else if (roll < 0.14) color = palette.fleck;
+        else color = shade > 0.55 ? palette.glyphLit : palette.glyphShadow;
+
+        g.fillStyle = color;
+        g.fillText(glyph, x + cw / 2, y + ch / 2 + 1);
       }
-
-      let level: number;
-      let glyph: string;
-      if (flag === FLAG_RIDGE) {
-        level = 240;
-        glyph = RIDGE_GLYPHS[(key >>> 8) % RIDGE_GLYPHS.length];
-      } else if (flag === FLAG_EYE) {
-        level = 24;
-        glyph = "o";
-      } else if (flag === FLAG_MARK) {
-        level = 36 + shade * 30;
-        glyph = MARK_GLYPHS[(key >>> 8) % MARK_GLYPHS.length];
-      } else if (flag === FLAG_SPOT || flag === FLAG_FLECK) {
-        level = 60 + shade * 130;
-        glyph =
-          flag === FLAG_SPOT
-            ? SPOT_GLYPHS[(key >>> 8) % SPOT_GLYPHS.length]
-            : FLECK_GLYPHS[(key >>> 8) % FLECK_GLYPHS.length];
-      } else if (flag === FLAG_MOUTH) {
-        level = 90;
-        glyph = "=";
-      } else if (flag === FLAG_FIN) {
-        level = 64 + shade * 120;
-        glyph = FIN_GLYPHS[(key >>> 8) % FIN_GLYPHS.length];
-      } else {
-        level = 60 + shade * 170;
-        const jitter = ((key >>> 4) % 3) - 1;
-        glyph =
-          SKIN_RAMP[
-            clamp(
-              Math.floor((1 - shade) * 8.99) + jitter,
-              0,
-              SKIN_RAMP.length - 1
-            )
-          ];
-      }
-
-      level *= dim;
-      g.fillStyle = palette.tone(level, tr, tg, tb);
-      g.fillRect(x + 1, y + 1, cw - 1, ch - 1);
-
-      let color: string;
-      if (flag === FLAG_EYE) color = palette.eye;
-      else if (flag === FLAG_MARK) color = palette.tone(80, tr, tg, tb);
-      else if (flag === FLAG_SPOT || flag === FLAG_FLECK) color = palette.spot;
-      else if (flag === FLAG_MOUTH) color = palette.mouth;
-      else if (roll < 0.14) color = palette.fleck;
-      else color = shade > 0.55 ? palette.glyphLit : palette.glyphShadow;
-
-      g.fillStyle = color;
-      g.fillText(glyph, x + cw / 2, y + ch / 2 + 1);
     }
   }
 
@@ -1202,11 +1255,14 @@ export class AsciiRenderer {
       bucketCounts[bucket]++;
     }
 
-    const starts = new Int32Array(bucketCounts.length);
+    const { bucketStarts: starts, bucketCursor: cursor } = this;
+    starts[0] = 0;
+    cursor[0] = 0;
     for (let b = 1; b < bucketCounts.length; b++) {
-      starts[b] = starts[b - 1] + bucketCounts[b - 1];
+      const val = starts[b - 1] + bucketCounts[b - 1];
+      starts[b] = val;
+      cursor[b] = val;
     }
-    const cursor = starts.slice();
     for (let i = 0; i < n; i++) {
       const b = bucketOf[i];
       if (b !== SKIP) bucketOrder[cursor[b]++] = i;

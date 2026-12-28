@@ -21,7 +21,7 @@ const DESKTOP_FISH_COUNT = 26;
 const MOBILE_FISH_COUNT = 12;
 
 export default function SharkBackground() {
-  const { theme, paused } = usePortfolio();
+  const { theme, paused, sharksRef } = usePortfolio();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<OceanEngine | null>(null);
   const themeRef = useRef<ThemeMode>(theme);
@@ -59,6 +59,7 @@ export default function SharkBackground() {
       }
     );
     engineRef.current = engine;
+    sharksRef.current = engine.world.sharks;
 
     const handleResize = () => {
       const mobileNow = window.innerWidth < 768;
@@ -68,6 +69,7 @@ export default function SharkBackground() {
           mobileNow ? MOBILE_SHARKS : DESKTOP_SHARKS,
           mobileNow ? MOBILE_FISH_COUNT : DESKTOP_FISH_COUNT
         );
+        sharksRef.current = engine.world.sharks;
       }
     };
 
@@ -75,10 +77,11 @@ export default function SharkBackground() {
 
     return () => {
       window.removeEventListener("resize", handleResize);
+      sharksRef.current = [];
       engine.destroy();
       engineRef.current = null;
     };
-  }, []);
+  }, [sharksRef]);
 
   useEffect(() => {
     engineRef.current?.setTheme(theme);

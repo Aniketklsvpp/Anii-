@@ -45,7 +45,7 @@ export default function FloatingNav({
 
   useEffect(() => {
     const onResize = () => updateIndicator(activeId);
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
     // Re-measure after fonts finish loading
     document.fonts?.ready.then(() => updateIndicator(activeId));
     return () => window.removeEventListener("resize", onResize);
