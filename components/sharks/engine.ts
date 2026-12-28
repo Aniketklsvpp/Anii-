@@ -13,14 +13,14 @@ export interface OceanOptions {
   fish?: number;
   theme?: Theme;
   pointer?: boolean;
-  still?: boolean;
+  paused?: boolean;
   clearCentre?: boolean;
   contain?: boolean;
 }
 
 /**
- * Wires World + AsciiRenderer to a canvas: fixed-timestep loop, resize,
- * pointer input, pause toggle, visibility pause, and prefers-reduced-motion.
+ * Wires World + AsciiRenderer to a canvas: fixed-timestep rAF loop, resize,
+ * pointer input, explicit pause toggle, and automatic pause/resume on hidden tab.
  */
 export class OceanEngine {
   readonly world: World;
@@ -28,13 +28,10 @@ export class OceanEngine {
   private raf = 0;
   private last = 0;
   private acc = 0;
-  private visible = true;
   private hidden = false;
-  private still: boolean;
+  private paused = false;
   private pointer: boolean;
-  private reducedMotion: MediaQueryList;
   private resizeObserver: ResizeObserver;
-  private intersectionObserver: IntersectionObserver;
   private disposed = false;
 
   constructor(
@@ -51,20 +48,13 @@ export class OceanEngine {
     this.renderer = new AsciiRenderer(canvas);
     this.renderer.setFontFamily(getComputedStyle(canvas).fontFamily);
     this.renderer.setTheme(options.theme ?? "dark");
-    this.still = options.still ?? false;
+    this.paused = options.paused ?? false;
     this.pointer = options.pointer ?? true;
-    this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.hidden = document.hidden;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
-    this.intersectionObserver = new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
-      this.schedule();
-    });
-    this.intersectionObserver.observe(canvas);
 
-    this.reducedMotion.addEventListener("change", this.onMotionPreference);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     if (this.pointer) {
       window.addEventListener("pointermove", this.onPointerMove, {
@@ -81,23 +71,24 @@ export class OceanEngine {
     }
 
     this.resize();
-    // Settle at least one still frame immediately so frozen/reduced-motion starts with visible sharks
     this.drawStill();
     document.fonts
       ?.load(`600 16px ${getComputedStyle(canvas).fontFamily}`)
       .then(() => {
-        if (!this.disposed && this.frozen) this.drawStill();
+        if (!this.disposed && this.paused) {
+          this.renderer.render(this.world, STEP);
+        }
       });
     this.schedule();
   }
 
   destroy() {
     this.disposed = true;
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
     this.resizeObserver.disconnect();
-    this.intersectionObserver.disconnect();
-    this.reducedMotion.removeEventListener("change", this.onMotionPreference);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerdown", this.onPointerDown);
@@ -110,17 +101,20 @@ export class OceanEngine {
 
   setTheme(theme: Theme) {
     this.renderer.setTheme(theme);
-    if (this.frozen) {
+    if (this.paused) {
       this.renderer.render(this.world, STEP);
     }
   }
 
-  setStill(still: boolean) {
-    this.still = still;
-    if (this.frozen) {
-      cancelAnimationFrame(this.raf);
-      this.raf = 0;
-      this.drawStill();
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    if (this.paused) {
+      if (this.raf) {
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      }
+      // Freeze the current frame without clearing
+      this.renderer.render(this.world, STEP);
     } else {
       this.schedule();
     }
@@ -131,38 +125,41 @@ export class OceanEngine {
     this.drawStill();
   }
 
-  private get frozen() {
-    return this.still || this.reducedMotion.matches;
-  }
-
   private resize() {
     const rect = this.canvas.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return;
+    const width = rect.width >= 1 ? rect.width : window.innerWidth;
+    const height = rect.height >= 1 ? rect.height : window.innerHeight;
+    if (width < 1 || height < 1) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.resize(rect.width, rect.height, dpr);
+    this.renderer.resize(width, height, dpr);
     this.world.resize(
-      rect.width,
-      rect.height,
+      width,
+      height,
       this.renderer.cellWidth,
       this.renderer.cellHeight
     );
-    if (this.frozen) this.drawStill();
+    if (this.paused) {
+      this.renderer.render(this.world, STEP);
+    }
   }
 
   private schedule() {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    if (this.disposed || !this.visible || this.hidden || this.frozen) return;
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+    if (this.disposed || this.hidden || this.paused) return;
     this.last = performance.now();
+    this.acc = 0;
     this.raf = requestAnimationFrame(this.frame);
   }
 
   private frame = (now: number) => {
-    if (this.disposed || !this.visible || this.hidden || this.frozen) {
+    if (this.disposed || this.hidden || this.paused) {
       this.raf = 0;
       return;
     }
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.acc += dt;
     let steps = 0;
@@ -172,7 +169,7 @@ export class OceanEngine {
       steps++;
     }
     if (steps === MAX_STEPS) this.acc = 0;
-    this.renderer.render(this.world, dt);
+    this.renderer.render(this.world, dt || STEP);
     this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -184,21 +181,13 @@ export class OceanEngine {
     this.renderer.render(this.world, STEP);
   }
 
-  private onMotionPreference = () => {
-    if (this.frozen) {
-      cancelAnimationFrame(this.raf);
-      this.raf = 0;
-      this.drawStill();
-    } else {
-      this.schedule();
-    }
-  };
-
   private onVisibilityChange = () => {
     this.hidden = document.hidden;
     if (this.hidden) {
-      cancelAnimationFrame(this.raf);
-      this.raf = 0;
+      if (this.raf) {
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      }
     } else {
       this.schedule();
     }
@@ -222,7 +211,7 @@ export class OceanEngine {
 
   private onPointerDown = (e: PointerEvent) => {
     const { x, y, inside } = this.toLocal(e);
-    if (inside && !this.frozen) this.world.splash(x, y);
+    if (inside && !this.paused) this.world.splash(x, y);
   };
 
   private onPointerLeave = () => {

@@ -11,11 +11,11 @@ import {
 export type ThemeMode = "light" | "dark";
 
 const THEME_STORAGE_KEY = "portfolio-theme";
+const PAUSED_STORAGE_KEY = "portfolio-paused";
 
 interface PortfolioContextValue {
   theme: ThemeMode;
   paused: boolean;
-  reducedMotion: boolean;
   mounted: boolean;
   toggleTheme: () => void;
   togglePaused: () => void;
@@ -26,32 +26,24 @@ const PortfolioContext = createContext<PortfolioContextValue | null>(null);
 export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [paused, setPaused] = useState<boolean>(false);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
     const isDark = document.documentElement.classList.contains("dark");
     setTheme(isDark ? "dark" : "light");
 
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (motionQuery.matches) {
-      setReducedMotion(true);
-      setPaused(true);
+    try {
+      const storedPaused = localStorage.getItem(PAUSED_STORAGE_KEY);
+      if (storedPaused === "true") {
+        setPaused(true);
+      } else {
+        setPaused(false);
+      }
+    } catch {
+      setPaused(false);
     }
 
-    const handleMotionChange = (e: MediaQueryListEvent) => {
-      setReducedMotion(e.matches);
-      if (e.matches) {
-        setPaused(true);
-      }
-    };
-
-    motionQuery.addEventListener("change", handleMotionChange);
     setMounted(true);
-
-    return () => {
-      motionQuery.removeEventListener("change", handleMotionChange);
-    };
   }, []);
 
   const toggleTheme = () => {
@@ -70,7 +62,15 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   };
 
   const togglePaused = () => {
-    setPaused((prev) => !prev);
+    setPaused((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PAUSED_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage failures in restricted contexts
+      }
+      return next;
+    });
   };
 
   return (
@@ -78,7 +78,6 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       value={{
         theme,
         paused,
-        reducedMotion,
         mounted,
         toggleTheme,
         togglePaused,

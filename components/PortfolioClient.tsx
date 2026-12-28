@@ -138,10 +138,9 @@ const SKILLS = [
 ] as const;
 
 export default function PortfolioClient() {
-  const { theme, paused, reducedMotion, mounted, toggleTheme, togglePaused } =
-    usePortfolio();
+  const { theme, paused, mounted, toggleTheme, togglePaused } = usePortfolio();
 
-  const disableMotion = paused || reducedMotion;
+  const disableMotion = paused;
   const hasTarsUrl = isValidHttpUrl(PROFILE.tarsRepoUrl);
   const hasLinkedinUrl = isValidHttpUrl(PROFILE.linkedinUrl);
 
@@ -254,9 +253,9 @@ export default function PortfolioClient() {
           >
             <TiledHeading id="projects-heading" title="projects" />
 
-            <ul className="space-y-10 list-none p-0 m-0">
+            <ul className="space-y-8 list-none p-0 m-0">
               {/* Project 1: TARS */}
-              <li className="space-y-2.5">
+              <li className="space-y-2">
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                   {hasTarsUrl ? (
                     <a
@@ -271,7 +270,7 @@ export default function PortfolioClient() {
                     <span className="font-bold text-base">TARS</span>
                   )}
                   <span className="text-xs text-muted">
-                    — AI Security / MCP
+                    — ai security / mcp
                   </span>
                   <span className="text-[11px] text-muted border border-[var(--border)] rounded px-1.5 py-0.5">
                     team project
@@ -279,45 +278,31 @@ export default function PortfolioClient() {
                 </div>
 
                 <p className="text-sm leading-relaxed">
-                  A runtime security gateway for the Model Context Protocol
-                  (MCP). Intercepts AI agent tool calls and makes deterministic
-                  ALLOW / BLOCK / REQUIRE_APPROVAL decisions against verified
-                  tool contracts and schemas. Detects path traversal and prompt
-                  injection in real time, redacts secrets, and keeps
-                  SQLite-backed audit logs with live SSE event streaming.
-                  Includes an ML risk-scoring service (LOW / MEDIUM / HIGH)
-                  running in shadow mode.
-                </p>
-
-                <p className="text-xs leading-relaxed">
-                  <span className="text-muted">My role:</span>{" "}
-                  {PROFILE.tarsRole}
+                  Runtime security gateway that checks AI agent tool calls and
+                  blocks unsafe actions like prompt injection and path
+                  traversal.
                 </p>
 
                 <p className="text-xs text-muted leading-relaxed">
-                  Tech: {PROFILE.tarsLanguage}, MCP, SQLite, SSE, Machine
-                  Learning
+                  Tech: mcp, sqlite, sse, machine learning
                 </p>
 
-                <p className="text-xs leading-relaxed">
-                  <span className="text-muted">Link:</span>{" "}
-                  {hasTarsUrl ? (
+                {hasTarsUrl && (
+                  <p className="text-xs leading-relaxed">
                     <a
                       href={PROFILE.tarsRepoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="portfolio-link"
                     >
-                      {PROFILE.tarsRepoUrl}
+                      code ↗
                     </a>
-                  ) : (
-                    <span>{PROFILE.tarsRepoUrl}</span>
-                  )}
-                </p>
+                  </p>
+                )}
               </li>
 
               {/* Project 2: Vega-Miti */}
-              <li className="space-y-2.5">
+              <li className="space-y-2">
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                   <a
                     href="https://vega-miti.vercel.app"
@@ -328,49 +313,40 @@ export default function PortfolioClient() {
                     Vega-Miti
                   </a>
                   <span className="text-xs text-muted">
-                    — ML / Disaster Intelligence
+                    — ml / disaster intelligence
                   </span>
                 </div>
 
                 <p className="text-sm leading-relaxed">
-                  Flood intelligence platform: ML river-discharge forecasting,
-                  WATCH / WARNING / CRITICAL risk classification, a simulated
-                  swarm of 6 monitoring agents with A* pathfinding, and replays
-                  of real floods (Yamuna, Delhi 2023). Built on USGS + NASA
-                  POWER data across 22 stations.
+                  ML-powered flood intelligence platform that forecasts river
+                  discharge, classifies flood risk and replays real flood
+                  events.
                 </p>
 
                 <p className="text-xs text-muted leading-relaxed">
-                  Tech: Python, FastAPI, Machine Learning, REST APIs (25
-                  endpoints, 84 tests)
+                  Tech: python, fastapi, machine learning, rest apis
                 </p>
 
-                <p className="text-xs leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>
-                    <span className="text-muted">Live:</span>{" "}
-                    <a
-                      href="https://vega-miti.vercel.app"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="portfolio-link break-all"
-                    >
-                      https://vega-miti.vercel.app
-                    </a>
-                  </span>
+                <p className="text-xs leading-relaxed flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <a
+                    href="https://vega-miti.vercel.app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="portfolio-link"
+                  >
+                    live ↗
+                  </a>
                   <span aria-hidden="true" className="text-muted opacity-50">
                     |
                   </span>
-                  <span>
-                    <span className="text-muted">Code:</span>{" "}
-                    <a
-                      href="https://github.com/Aniketklsvpp/Vega_miti"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="portfolio-link break-all"
-                    >
-                      https://github.com/Aniketklsvpp/Vega_miti
-                    </a>
-                  </span>
+                  <a
+                    href="https://github.com/Aniketklsvpp/Vega_miti"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="portfolio-link"
+                  >
+                    code ↗
+                  </a>
                 </p>
               </li>
 
@@ -382,7 +358,7 @@ export default function PortfolioClient() {
                   rel="noopener noreferrer"
                   className="portfolio-link text-sm text-muted hover:text-[var(--text)] transition-colors"
                 >
-                  more on GitHub →
+                  more on github →
                 </a>
               </li>
             </ul>

@@ -6,7 +6,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePortfolio } from "@/components/PortfolioProvider";
+import { usePortfolio, type ThemeMode } from "@/components/PortfolioProvider";
 import { OceanEngine } from "@/components/sharks/engine";
 import type { SharkSpec } from "@/components/sharks/world";
 
@@ -24,7 +24,12 @@ export default function SharkBackground() {
   const { theme, paused } = usePortfolio();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<OceanEngine | null>(null);
+  const themeRef = useRef<ThemeMode>(theme);
+  const pausedRef = useRef<boolean>(paused);
   const isMobileRef = useRef<boolean>(false);
+
+  themeRef.current = theme;
+  pausedRef.current = paused;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -33,13 +38,22 @@ export default function SharkBackground() {
     const isMobile = window.innerWidth < 768;
     isMobileRef.current = isMobile;
 
+    let initialPaused = pausedRef.current;
+    try {
+      const storedPaused = localStorage.getItem("portfolio-paused");
+      if (storedPaused === "true") initialPaused = true;
+      else if (storedPaused === "false") initialPaused = false;
+    } catch {
+      // Ignore storage failures
+    }
+
     const engine = new OceanEngine(
       canvas,
       isMobile ? MOBILE_SHARKS : DESKTOP_SHARKS,
       {
-        theme,
+        theme: themeRef.current,
         fish: isMobile ? MOBILE_FISH_COUNT : DESKTOP_FISH_COUNT,
-        still: paused,
+        paused: initialPaused,
         clearCentre: true,
         contain: false,
       }
@@ -64,8 +78,6 @@ export default function SharkBackground() {
       engine.destroy();
       engineRef.current = null;
     };
-    // Initial theme/paused values are synced via dedicated effects below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -73,7 +85,7 @@ export default function SharkBackground() {
   }, [theme]);
 
   useEffect(() => {
-    engineRef.current?.setStill(paused);
+    engineRef.current?.setPaused(paused);
   }, [paused]);
 
   return (
