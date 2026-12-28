@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import { JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
+import { PortfolioProvider } from "@/components/PortfolioProvider";
+import SharkBackground from "@/components/SharkBackground";
+import "./globals.css";
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
+const mrsSaintDelafield = Mrs_Saint_Delafield({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-signature",
+  display: "swap",
+});
+
+const siteTitle = "Aniket Hubballi — AI & Full-Stack Developer";
+const siteDescription =
+  "Portfolio of Aniket Hubballi — AI systems, security, and full-stack software engineering. Computer Science @ BMSIT, Bengaluru.";
+
+export const metadata: Metadata = {
+  title: siteTitle,
+  description: siteDescription,
+  metadataBase: new URL("https://aniket-portfolio.vercel.app"),
+  openGraph: {
+    title: siteTitle,
+    description: siteDescription,
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary",
+    title: siteTitle,
+    description: siteDescription,
+  },
+};
+
+const themeInitScript = `
+(function () {
+  try {
+    var stored = localStorage.getItem("portfolio-theme");
+    if (stored === "light") {
+      document.documentElement.classList.remove("dark");
+    } else {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {
+    document.documentElement.classList.add("dark");
+  }
+})();
+`;
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen antialiased bg-transparent selection:bg-[#6f86c9]/25">
+        <PortfolioProvider>
+          <SharkBackground />
+          <div className="relative z-[1]">{children}</div>
+        </PortfolioProvider>
+      </body>
+    </html>
+  );
+}
