@@ -16,6 +16,7 @@ const PAUSED_STORAGE_KEY = "portfolio-paused";
 interface PortfolioContextValue {
   theme: ThemeMode;
   paused: boolean;
+  reducedMotion: boolean;
   mounted: boolean;
   toggleTheme: () => void;
   togglePaused: () => void;
@@ -26,6 +27,7 @@ const PortfolioContext = createContext<PortfolioContextValue | null>(null);
 export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [paused, setPaused] = useState<boolean>(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
@@ -43,7 +45,18 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       setPaused(false);
     }
 
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(motionQuery.matches);
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      setReducedMotion(e.matches);
+    };
+    motionQuery.addEventListener("change", onMotionChange);
+
     setMounted(true);
+
+    return () => {
+      motionQuery.removeEventListener("change", onMotionChange);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -78,6 +91,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       value={{
         theme,
         paused,
+        reducedMotion,
         mounted,
         toggleTheme,
         togglePaused,

@@ -1,6 +1,7 @@
 "use client";
 
-import FadeSection from "@/components/FadeSection";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import FadeSection, { RevealItem } from "@/components/FadeSection";
 import FloatingNav from "@/components/FloatingNav";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { PROFILE, isValidHttpUrl } from "@/data/portfolio";
@@ -145,37 +146,133 @@ function GitHubIcon() {
   );
 }
 
-function TiledHeading({ id, title }: { id: string; title: string }) {
+function ChainLinkIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 w-[18px] h-[18px] ${className}`}
+    >
+      <path
+        d="M7.5 10.5a3.75 3.75 0 0 0 5.3.2l2.1-2.1a3.75 3.75 0 0 0-5.3-5.3L8.4 4.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10.5 7.5a3.75 3.75 0 0 0-5.3-.2L3.1 9.4a3.75 3.75 0 0 0 5.3 5.3l1.2-1.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TiledHeading({
+  id,
+  title,
+  disableMotion,
+}: {
+  id: string;
+  title: string;
+  disableMotion: boolean;
+}) {
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const [triggered, setTriggered] = useState(false);
+
+  useEffect(() => {
+    if (disableMotion) {
+      setTriggered(true);
+      return;
+    }
+
+    const el = headingRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setTriggered(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setTriggered(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -8px 0px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [disableMotion]);
+
+  const letters = title.split("");
+  const cursorFadeDelayMs = letters.length * 70 + 1000;
+
   return (
     <h2
+      ref={headingRef}
       id={id}
       aria-label={title}
       className="inline-flex flex-wrap items-center gap-[2px] select-none"
     >
-      {title.split("").map((char, idx) => (
+      {letters.map((char, idx) => (
         <span
           key={`${id}-${idx}`}
           aria-hidden="true"
-          className="inline-flex items-center justify-center w-[30px] h-[30px] sm:w-[38px] sm:h-[38px] rounded-[3px] font-bold text-[15px] sm:text-[20px] leading-none lowercase bg-[var(--tile-bg)] text-[var(--tile-text)] [text-shadow:none]"
+          style={
+            disableMotion || !triggered
+              ? undefined
+              : { animationDelay: `${idx * 70}ms` }
+          }
+          className={`inline-flex items-center justify-center w-[30px] h-[30px] sm:w-[38px] sm:h-[38px] rounded-[3px] font-heading font-normal text-[20px] sm:text-[24px] leading-none lowercase bg-[var(--tile-bg)] text-[var(--tile-text)] [text-shadow:none] ${
+            disableMotion
+              ? "opacity-100 scale-100"
+              : triggered
+                ? "tile-pop tile-pop-active"
+                : "tile-pop"
+          }`}
         >
-          {char}
+          <span
+            style={
+              disableMotion || !triggered
+                ? undefined
+                : { animationDelay: `${idx * 70 + 40}ms` }
+            }
+            className={
+              disableMotion
+                ? "opacity-100"
+                : triggered
+                  ? "tile-letter tile-letter-active"
+                  : "tile-letter"
+            }
+          >
+            {char}
+          </span>
         </span>
       ))}
-    </h2>
-  );
-}
 
-function LabelBadge({ children }: { children: string }) {
-  return (
-    <span
-      className="text-[14px] sm:text-[15px] border rounded px-2 py-0.5 leading-snug"
-      style={{
-        color: "var(--badge-text)",
-        borderColor: "var(--badge-border)",
-      }}
-    >
-      {children}
-    </span>
+      {!disableMotion && triggered && (
+        <span
+          aria-hidden="true"
+          style={
+            {
+              "--cursor-fade-delay": `${cursorFadeDelayMs}ms`,
+            } as CSSProperties
+          }
+          className="inline-block ml-1 w-[10px] h-[22px] sm:w-[12px] sm:h-[28px] rounded-[2px] bg-[var(--tile-bg)] heading-block-cursor heading-block-cursor-active"
+        />
+      )}
+    </h2>
   );
 }
 
@@ -203,9 +300,16 @@ const SKILLS = [
 
 export default function PortfolioClient() {
   const { theme, paused, mounted, toggleTheme, togglePaused } = usePortfolio();
+  const [expandedProject, setExpandedProject] = useState<
+    "tars" | "vega-miti" | "clutch" | "svayam" | null
+  >(null);
 
-  const disableMotion = paused;
+  const disableUiMotion = false;
   const hasTarsUrl = isValidHttpUrl(PROFILE.tarsRepoUrl);
+
+  const toggleProject = (id: "tars" | "vega-miti" | "clutch" | "svayam") => {
+    setExpandedProject((prev) => (prev === id ? null : id));
+  };
 
   const educationRows = [
     {
@@ -232,7 +336,7 @@ export default function PortfolioClient() {
       {/* Very soft radial backdrop behind content column in dark mode */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none select-none"
+        className="fixed inset-0 z-0 pointer-events-none select-none transition-opacity duration-300"
         style={{ background: "var(--column-backdrop)" }}
       />
 
@@ -256,7 +360,7 @@ export default function PortfolioClient() {
               rel="noopener noreferrer"
               aria-label="LinkedIn profile"
               title="LinkedIn"
-              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] transition-colors"
+              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] hover:scale-110 transition-[transform,color] duration-200"
             >
               <LinkedInIcon />
             </a>
@@ -267,7 +371,7 @@ export default function PortfolioClient() {
               rel="noopener noreferrer"
               aria-label="GitHub profile"
               title="GitHub"
-              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] transition-colors"
+              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] hover:scale-110 transition-[transform,color] duration-200"
             >
               <GitHubIcon />
             </a>
@@ -286,7 +390,7 @@ export default function PortfolioClient() {
                   : "Pause background shark animation"
               }
               title={paused ? "Play animation" : "Pause animation"}
-              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center p-1 hover:text-[var(--text)] hover:scale-110 transition-[transform,color] duration-200 cursor-pointer"
             >
               {paused ? <PlayCircleIcon /> : <PauseCircleIcon />}
             </button>
@@ -303,7 +407,7 @@ export default function PortfolioClient() {
                   ? "Switch to light mode"
                   : "Switch to dark mode"
               }
-              className="inline-flex items-center gap-1.5 py-0.5 hover:text-[var(--text)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 py-0.5 hover:text-[var(--text)] hover:scale-110 transition-[transform,color] duration-200 cursor-pointer"
             >
               {!mounted || theme === "dark" ? (
                 <>
@@ -324,19 +428,49 @@ export default function PortfolioClient() {
           {/* Hero */}
           <section aria-label="Introduction" className="space-y-4">
             <h1 className="font-signature text-[72px] sm:text-[120px] leading-[0.95] font-normal text-[var(--text)] tracking-normal select-none">
-              Aniket
+              <span className="relative inline-block">
+                <span
+                  className={`inline-block pr-2 ${
+                    disableUiMotion ? "" : "hero-name-write"
+                  }`}
+                >
+                  Aniket
+                </span>
+                {!disableUiMotion && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 overflow-hidden pointer-events-none hero-cursor-fade"
+                  >
+                    <span className="block w-full h-full hero-cursor-track">
+                      <span className="absolute right-0 top-[20%] h-[58%] w-[2px] bg-[var(--text)] cursor-blink" />
+                    </span>
+                  </span>
+                )}
+              </span>
             </h1>
 
-            <p className="text-[15px] sm:text-[18px] leading-[1.6] text-muted">
+            <p
+              className={`text-[15px] sm:text-[18px] leading-[1.6] text-muted ${
+                disableUiMotion ? "" : "hero-stagger-1"
+              }`}
+            >
               you can call me &quot;ani&quot;
             </p>
 
-            <p className="text-[22px] sm:text-[30px] leading-[1.45] font-normal tracking-tight pt-2">
+            <p
+              className={`text-[22px] sm:text-[30px] leading-[1.45] font-normal tracking-tight pt-2 ${
+                disableUiMotion ? "" : "hero-stagger-2"
+              }`}
+            >
               building apps and websites with AI — and learning how it all
               works underneath.
             </p>
 
-            <p className="text-[15px] sm:text-[18px] leading-[1.6] text-muted pt-1">
+            <p
+              className={`text-[15px] sm:text-[18px] leading-[1.6] text-muted pt-1 ${
+                disableUiMotion ? "" : "hero-stagger-3"
+              }`}
+            >
               computer science @ BMSIT, Bengaluru.
             </p>
           </section>
@@ -345,207 +479,414 @@ export default function PortfolioClient() {
           <FadeSection
             id="projects"
             ariaLabelledBy="projects-heading"
-            disableMotion={disableMotion}
-            className="space-y-8"
+            disableMotion={disableUiMotion}
+            className="space-y-6"
           >
-            <TiledHeading id="projects-heading" title="projects" />
+            <TiledHeading
+              id="projects-heading"
+              title="projects"
+              disableMotion={disableUiMotion}
+            />
 
-            <ul className="space-y-9 list-none p-0 m-0">
-              {/* Project 1: TARS */}
-              <li className="space-y-2.5">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  {hasTarsUrl ? (
-                    <a
-                      href={PROFILE.tarsRepoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="portfolio-link font-bold text-[20px] sm:text-[22px]"
-                    >
-                      TARS
-                    </a>
-                  ) : (
-                    <span className="font-bold text-[20px] sm:text-[22px]">
-                      TARS
-                    </span>
-                  )}
-                  <span className="text-[14px] sm:text-[15px] text-muted">
-                    — ai security / mcp
-                  </span>
-                  <LabelBadge>team project</LabelBadge>
-                </div>
-
-                <p className="text-[16px] sm:text-[18px] leading-[1.6]">
-                  Runtime security gateway that checks AI agent tool calls and
-                  blocks unsafe actions like prompt injection and path
-                  traversal.
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] text-muted leading-[1.6]">
-                  Tech: mcp, sqlite, sse, machine learning
-                </p>
-
-                {hasTarsUrl && (
-                  <p className="text-[14px] sm:text-[15px] leading-[1.6]">
-                    <a
-                      href={PROFILE.tarsRepoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="portfolio-accent-link"
-                    >
-                      code ↗
-                    </a>
-                  </p>
-                )}
-              </li>
-
-              {/* Project 2: Vega-Miti */}
-              <li className="space-y-2.5">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <a
-                    href="https://vega-miti.vercel.app"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="portfolio-link font-bold text-[20px] sm:text-[22px]"
-                  >
-                    Vega-Miti
-                  </a>
-                  <span className="text-[14px] sm:text-[15px] text-muted">
-                    — ml / disaster intelligence
-                  </span>
-                </div>
-
-                <p className="text-[16px] sm:text-[18px] leading-[1.6]">
-                  ML-powered flood intelligence platform that forecasts river
-                  discharge, classifies flood risk and replays real flood
-                  events.
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] text-muted leading-[1.6]">
-                  Tech: python, fastapi, machine learning, rest apis
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] leading-[1.6] flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <a
-                    href="https://vega-miti.vercel.app"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="portfolio-accent-link"
-                  >
-                    live ↗
-                  </a>
-                  <span aria-hidden="true" className="text-muted opacity-50">
-                    |
-                  </span>
-                  <a
-                    href="https://github.com/Aniketklsvpp/Vega_miti"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="portfolio-accent-link"
-                  >
-                    code ↗
-                  </a>
-                </p>
-              </li>
-
-              {/* Project 3: CLUTCH */}
-              <li id="project-clutch" className="scroll-mt-12 space-y-2.5">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <a
-                    href="https://github.com/mominabrarm/CLUTCH"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="portfolio-link font-bold text-[20px] sm:text-[22px]"
-                  >
-                    CLUTCH
-                  </a>
-                  <span className="text-[14px] sm:text-[15px] text-muted">
-                    — full-stack / management system
-                  </span>
-                  <LabelBadge>team project</LabelBadge>
-                  <LabelBadge>odoo hackathon finalist</LabelBadge>
-                </div>
-
-                <p className="text-[16px] sm:text-[18px] leading-[1.6]">
-                  Driving school management platform with booking that can never
-                  double-book an instructor, car or learner, plus progress
-                  tracking, licence deadline checks, fleet management and GST
-                  invoicing.
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] leading-[1.6]">
-                  <span className="text-muted">My role:</span> built the
-                  overall UI.
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] text-muted leading-[1.6]">
-                  Tech: next.js, typescript, postgresql, prisma, zod, sse,
-                  docker
-                </p>
-
-                <p className="text-[14px] sm:text-[15px] leading-[1.6]">
-                  <a
-                    href="https://github.com/mominabrarm/CLUTCH"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="portfolio-accent-link"
-                  >
-                    code ↗
-                  </a>
-                </p>
-              </li>
-
-              {/* More on GitHub */}
-              <li>
-                <a
-                  href="https://github.com/Aniketklsvpp"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="portfolio-accent-link text-[14px] sm:text-[15px] transition-colors"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 items-start">
+              {/* 1. tars */}
+              <RevealItem index={0}>
+                <div
+                  onClick={() => toggleProject("tars")}
+                  className="py-6 table-row-interactive group cursor-pointer"
                 >
-                  more on github →
-                </a>
-              </li>
-            </ul>
+                  <div className="flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      aria-expanded={expandedProject === "tars"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleProject("tars");
+                      }}
+                      className="flex-1 text-left cursor-pointer"
+                    >
+                      <span className="font-heading font-normal text-[22px] sm:text-[24px] lowercase leading-snug project-title-underline">
+                        tars
+                      </span>
+                      <span className="block text-[15px] text-muted lowercase mt-1">
+                        ai security / mcp
+                      </span>
+                    </button>
+
+                    {hasTarsUrl && (
+                      <a
+                        href={PROFILE.tarsRepoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label="Open TARS repository"
+                        title="Open TARS link"
+                        className="text-muted group-hover:text-[var(--text)] hover:text-[var(--text)] group-hover:translate-x-[2px] transition-[transform,color] duration-200 p-1 shrink-0"
+                      >
+                        <ChainLinkIcon />
+                      </a>
+                    )}
+                  </div>
+
+                  <div
+                    className={`grid ${
+                      disableUiMotion
+                        ? ""
+                        : "transition-[grid-template-rows,opacity] duration-300 ease-out"
+                    } ${
+                      expandedProject === "tars"
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="pt-4 space-y-2 text-[15px] leading-[1.6]">
+                        <p>
+                          Runtime security gateway that checks AI agent tool
+                          calls and blocks unsafe actions like prompt injection
+                          and path traversal.
+                        </p>
+                        <p className="text-muted">
+                          team project · my role: {PROFILE.tarsRole}
+                        </p>
+                        <p className="text-muted">
+                          tech: mcp, sqlite, sse, machine learning
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </RevealItem>
+
+              {/* 2. vega-miti */}
+              <RevealItem index={1}>
+                <div
+                  onClick={() => toggleProject("vega-miti")}
+                  className="py-6 table-row-interactive group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      aria-expanded={expandedProject === "vega-miti"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleProject("vega-miti");
+                      }}
+                      className="flex-1 text-left cursor-pointer"
+                    >
+                      <span className="font-heading font-normal text-[22px] sm:text-[24px] lowercase leading-snug project-title-underline">
+                        vega-miti
+                      </span>
+                      <span className="block text-[15px] text-muted lowercase mt-1">
+                        ml / disaster intelligence
+                      </span>
+                    </button>
+
+                    <a
+                      href="https://vega-miti.vercel.app"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Open Vega-Miti live site"
+                      title="Open Vega-Miti live site"
+                      className="text-muted group-hover:text-[var(--text)] hover:text-[var(--text)] group-hover:translate-x-[2px] transition-[transform,color] duration-200 p-1 shrink-0"
+                    >
+                      <ChainLinkIcon />
+                    </a>
+                  </div>
+
+                  <div
+                    className={`grid ${
+                      disableUiMotion
+                        ? ""
+                        : "transition-[grid-template-rows,opacity] duration-300 ease-out"
+                    } ${
+                      expandedProject === "vega-miti"
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="pt-4 space-y-2 text-[15px] leading-[1.6]">
+                        <p>
+                          ML-powered flood intelligence platform that forecasts
+                          river discharge, classifies flood risk and replays
+                          real flood events.
+                        </p>
+                        <p className="text-muted">
+                          tech: python, fastapi, machine learning, rest apis
+                        </p>
+                        <p>
+                          <a
+                            href="https://github.com/Aniketklsvpp/Vega_miti"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="portfolio-accent-link"
+                          >
+                            code ↗
+                          </a>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </RevealItem>
+
+              {/* 3. clutch */}
+              <RevealItem index={2}>
+                <div
+                  id="project-clutch"
+                  onClick={() => toggleProject("clutch")}
+                  className="scroll-mt-12 py-6 table-row-interactive group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      aria-expanded={expandedProject === "clutch"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleProject("clutch");
+                      }}
+                      className="flex-1 text-left cursor-pointer"
+                    >
+                      <span className="font-heading font-normal text-[22px] sm:text-[24px] lowercase leading-snug project-title-underline">
+                        clutch
+                      </span>
+                      <span className="block text-[15px] text-muted lowercase mt-1">
+                        full-stack / hackathon finalist
+                      </span>
+                    </button>
+
+                    <a
+                      href="https://github.com/mominabrarm/CLUTCH"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Open CLUTCH repository"
+                      title="Open CLUTCH code"
+                      className="text-muted group-hover:text-[var(--text)] hover:text-[var(--text)] group-hover:translate-x-[2px] transition-[transform,color] duration-200 p-1 shrink-0"
+                    >
+                      <ChainLinkIcon />
+                    </a>
+                  </div>
+
+                  <div
+                    className={`grid ${
+                      disableUiMotion
+                        ? ""
+                        : "transition-[grid-template-rows,opacity] duration-300 ease-out"
+                    } ${
+                      expandedProject === "clutch"
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="pt-4 space-y-2 text-[15px] leading-[1.6]">
+                        <p>
+                          Driving school management platform with booking that
+                          can never double-book an instructor, car or learner,
+                          plus progress tracking, licence deadline checks, fleet
+                          management and GST invoicing.
+                        </p>
+                        <p className="text-muted">
+                          team project · odoo x make-a-ton 9.0 finalist · my
+                          role: built the overall UI
+                        </p>
+                        <p className="text-muted">
+                          tech: next.js, typescript, postgresql, prisma, zod,
+                          sse, docker
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </RevealItem>
+
+              {/* 4. svayam */}
+              <RevealItem index={3}>
+                <div
+                  onClick={() => toggleProject("svayam")}
+                  className="py-6 table-row-interactive group cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      aria-expanded={expandedProject === "svayam"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleProject("svayam");
+                      }}
+                      className="flex-1 text-left cursor-pointer"
+                    >
+                      <span className="font-heading font-normal text-[22px] sm:text-[24px] lowercase leading-snug project-title-underline">
+                        svayam
+                      </span>
+                      <span className="block text-[15px] text-muted lowercase mt-1">
+                        ai / health &amp; wellbeing
+                      </span>
+                    </button>
+
+                    <a
+                      href="https://github.com/mominabrarm/SVAYAM"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="Open SVAYAM repository"
+                      title="Open SVAYAM code"
+                      className="text-muted group-hover:text-[var(--text)] hover:text-[var(--text)] group-hover:translate-x-[2px] transition-[transform,color] duration-200 p-1 shrink-0"
+                    >
+                      <ChainLinkIcon />
+                    </a>
+                  </div>
+
+                  <div
+                    className={`grid ${
+                      disableUiMotion
+                        ? ""
+                        : "transition-[grid-template-rows,opacity] duration-300 ease-out"
+                    } ${
+                      expandedProject === "svayam"
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="pt-4 space-y-2 text-[15px] leading-[1.6]">
+                        <p>
+                          Voice-first, privacy-first companion that connects
+                          your sleep, steps and heart rate to how you feel and
+                          what&apos;s coming up, then gives gentle guidance and
+                          reminders. All data stays on your device.
+                        </p>
+                        <p className="text-muted">
+                          team project · wHACKiest 2026 · my role: built the UI
+                          and the core app logic
+                        </p>
+                        <p className="text-muted">
+                          tech: react, typescript, vite, tailwind css, recharts,
+                          web speech api, elevenlabs
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </RevealItem>
+            </div>
+          </FadeSection>
+
+          {/* Experience */}
+          <FadeSection
+            id="experience"
+            ariaLabelledBy="experience-heading"
+            disableMotion={disableUiMotion}
+            className="space-y-4"
+          >
+            <TiledHeading
+              id="experience-heading"
+              title="experience"
+              disableMotion={disableUiMotion}
+            />
+
+            <div>
+              <RevealItem index={0}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    mar 2026
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    <strong className="font-semibold text-[var(--link)]">
+                      ux design intern
+                    </strong>{" "}
+                    · future interns (remote) — designed user interfaces in
+                    figma.
+                  </div>
+                </div>
+              </RevealItem>
+
+              <RevealItem index={1}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    apr 2026 – present
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    <strong className="font-semibold text-[var(--link)]">
+                      head of digital media
+                    </strong>{" "}
+                    · web3 club, bmsit&amp;m — lead the club&apos;s social
+                    media and digital content.
+                  </div>
+                </div>
+              </RevealItem>
+            </div>
           </FadeSection>
 
           {/* Recognition */}
           <FadeSection
             id="recognition"
             ariaLabelledBy="recognition-heading"
-            disableMotion={disableMotion}
+            disableMotion={disableUiMotion}
             className="space-y-4"
           >
-            <TiledHeading id="recognition-heading" title="recognition" />
+            <TiledHeading
+              id="recognition-heading"
+              title="recognition"
+              disableMotion={disableUiMotion}
+            />
 
-            <div className="divide-y divide-[var(--divider)]">
-              <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7">
-                <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
-                  2026
+            <div>
+              <RevealItem index={0}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    2026
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    <strong className="font-semibold text-[var(--link)]">
+                      odoo x make-a-ton 9.0 — finalist
+                    </strong>{" "}
+                    · built{" "}
+                    <a
+                      href="#project-clutch"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setExpandedProject("clutch");
+                        document
+                          .getElementById("project-clutch")
+                          ?.scrollIntoView({
+                            behavior: disableUiMotion ? "auto" : "smooth",
+                            block: "start",
+                          });
+                      }}
+                      className="portfolio-accent-link"
+                    >
+                      CLUTCH
+                    </a>
+                    , a driving school management system, with my team (I built
+                    the overall UI).
+                  </div>
                 </div>
-                <div className="text-[16px] sm:text-[18px] leading-[1.6]">
-                  <strong className="font-semibold text-[var(--link)]">
-                    odoo x make-a-ton 9.0 — finalist
-                  </strong>{" "}
-                  · built{" "}
-                  <a
-                    href="#project-clutch"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      document
-                        .getElementById("project-clutch")
-                        ?.scrollIntoView({
-                          behavior: disableMotion ? "auto" : "smooth",
-                          block: "start",
-                        });
-                    }}
-                    className="portfolio-accent-link underline decoration-current/40 hover:decoration-current"
-                  >
-                    CLUTCH
-                  </a>
-                  , a driving school management system, with my team (I built
-                  the overall UI).
+              </RevealItem>
+
+              <RevealItem index={1}>
+                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                  <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                    feb 2026
+                  </div>
+                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
+                    deloitte australia —{" "}
+                    <a
+                      href="https://www.theforage.com/completion-certificates/9PBTqmSxAf6zZTseP/E9pA6qsdbeyEkp3ti_9PBTqmSxAf6zZTseP_694062637230b7d0591d1ad7_1772037223366_completion_certificate.pdf"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="portfolio-accent-link"
+                    >
+                      cyber job simulation
+                    </a>{" "}
+                    · forage
+                  </div>
                 </div>
-              </div>
+              </RevealItem>
             </div>
           </FadeSection>
 
@@ -553,24 +894,27 @@ export default function PortfolioClient() {
           <FadeSection
             id="skills"
             ariaLabelledBy="skills-heading"
-            disableMotion={disableMotion}
+            disableMotion={disableUiMotion}
             className="space-y-4"
           >
-            <TiledHeading id="skills-heading" title="skills" />
+            <TiledHeading
+              id="skills-heading"
+              title="skills"
+              disableMotion={disableUiMotion}
+            />
 
-            <div className="divide-y divide-[var(--divider)]">
-              {SKILLS.map((group) => (
-                <div
-                  key={group.label}
-                  className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7"
-                >
-                  <div className="text-[14px] sm:text-[16px] text-muted lowercase leading-[1.6]">
-                    {group.label}
+            <div>
+              {SKILLS.map((group, idx) => (
+                <RevealItem key={group.label} index={idx}>
+                  <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                    <div className="text-[14px] sm:text-[16px] text-muted lowercase leading-[1.6]">
+                      {group.label}
+                    </div>
+                    <div className="text-[16px] sm:text-[18px] lowercase leading-[1.6]">
+                      {group.items}
+                    </div>
                   </div>
-                  <div className="text-[16px] sm:text-[18px] lowercase leading-[1.6]">
-                    {group.items}
-                  </div>
-                </div>
+                </RevealItem>
               ))}
             </div>
           </FadeSection>
@@ -579,24 +923,27 @@ export default function PortfolioClient() {
           <FadeSection
             id="education"
             ariaLabelledBy="education-heading"
-            disableMotion={disableMotion}
+            disableMotion={disableUiMotion}
             className="space-y-4"
           >
-            <TiledHeading id="education-heading" title="education" />
+            <TiledHeading
+              id="education-heading"
+              title="education"
+              disableMotion={disableUiMotion}
+            />
 
-            <div className="divide-y divide-[var(--divider)]">
-              {educationRows.map((row) => (
-                <div
-                  key={row.degree}
-                  className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7"
-                >
-                  <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
-                    {row.period}
+            <div>
+              {educationRows.map((row, idx) => (
+                <RevealItem key={row.degree} index={idx}>
+                  <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
+                    <div className="text-[14px] sm:text-[16px] text-muted leading-[1.6]">
+                      {row.period}
+                    </div>
+                    <div className="text-[16px] sm:text-[18px] lowercase leading-[1.6]">
+                      {row.degree}
+                    </div>
                   </div>
-                  <div className="text-[16px] sm:text-[18px] lowercase leading-[1.6]">
-                    {row.degree}
-                  </div>
-                </div>
+                </RevealItem>
               ))}
             </div>
           </FadeSection>
@@ -605,45 +952,54 @@ export default function PortfolioClient() {
           <FadeSection
             id="contact"
             ariaLabelledBy="contact-heading"
-            disableMotion={disableMotion}
+            disableMotion={disableUiMotion}
             className="space-y-6"
           >
-            <TiledHeading id="contact-heading" title="contact" />
+            <TiledHeading
+              id="contact-heading"
+              title="contact"
+              disableMotion={disableUiMotion}
+            />
 
-            <p className="text-[16px] sm:text-[18px] leading-[1.6]">
-              open to QA testing internships and web development roles. say hi.
-            </p>
+            <RevealItem index={0}>
+              <p className="text-[16px] sm:text-[18px] leading-[1.6]">
+                open to QA testing internships and web development roles. say
+                hi.
+              </p>
+            </RevealItem>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[16px] sm:text-[18px] leading-[1.6]">
-              <a
-                href="mailto:hubballianiket@gmail.com"
-                className="portfolio-accent-link"
-              >
-                email
-              </a>
-              <span aria-hidden="true" className="text-muted opacity-60">
-                ·
-              </span>
-              <a
-                href="https://www.linkedin.com/in/aniket-hubballi"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="portfolio-accent-link"
-              >
-                linkedin
-              </a>
-              <span aria-hidden="true" className="text-muted opacity-60">
-                ·
-              </span>
-              <a
-                href="https://github.com/Aniketklsvpp"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="portfolio-accent-link"
-              >
-                github
-              </a>
-            </div>
+            <RevealItem index={1}>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[16px] sm:text-[18px] leading-[1.6]">
+                <a
+                  href="mailto:hubballianiket@gmail.com"
+                  className="portfolio-accent-link"
+                >
+                  email
+                </a>
+                <span aria-hidden="true" className="text-muted opacity-60">
+                  ·
+                </span>
+                <a
+                  href="https://www.linkedin.com/in/aniket-hubballi"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="portfolio-accent-link"
+                >
+                  linkedin
+                </a>
+                <span aria-hidden="true" className="text-muted opacity-60">
+                  ·
+                </span>
+                <a
+                  href="https://github.com/Aniketklsvpp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="portfolio-accent-link"
+                >
+                  github
+                </a>
+              </div>
+            </RevealItem>
           </FadeSection>
         </main>
 
@@ -654,14 +1010,14 @@ export default function PortfolioClient() {
             href="https://github.com/stackedlol/ascii-sharks"
             target="_blank"
             rel="noopener noreferrer"
-            className="portfolio-link underline decoration-current/40 hover:decoration-current"
+            className="portfolio-link"
           >
             stackedlol
           </a>
         </footer>
       </div>
 
-      <FloatingNav disableSmoothScroll={disableMotion} />
+      <FloatingNav disableSmoothScroll={disableUiMotion} />
     </>
   );
 }

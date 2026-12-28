@@ -11,6 +11,8 @@
   --nav-bg: rgba(255, 255, 255, 0.92);
   --border: rgba(17, 17, 17, 0.12);
   --divider: #e5e5e5;
+  --divider-hover: rgba(17, 17, 17, 0.35);
+  --row-hover-text: #000000;
   --tile-bg: #3f4552;
   --tile-text: #ffffff;
   --body-shadow: none;
@@ -28,6 +30,8 @@ html.dark {
   --nav-bg: rgba(15, 30, 60, 0.85);
   --border: rgba(255, 255, 255, 0.16);
   --divider: rgba(255, 255, 255, 0.14);
+  --divider-hover: rgba(255, 255, 255, 0.38);
+  --row-hover-text: #ffffff;
   --tile-bg: #e8eefc;
   --tile-text: #0b1a3a;
   --body-shadow: 0 0 6px rgba(11, 26, 58, 0.95), 0 0 14px rgba(11, 26, 58, 0.8);
@@ -46,13 +50,7 @@ html {
   background-image: var(--bg-gradient);
   background-attachment: fixed;
   color: var(--text);
-  transition: background-color 200ms ease, color 200ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
+  transition: background-color 300ms ease, color 300ms ease;
 }
 
 body {
@@ -63,39 +61,204 @@ body {
     Consolas, "Liberation Mono", "Courier New", monospace;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: color 300ms ease, text-shadow 300ms ease;
 }
 
 .font-signature {
   font-family: var(--font-signature), cursive;
 }
 
+.font-heading {
+  font-family: var(--font-heading), var(--font-mono), ui-monospace, monospace;
+}
+
 .text-muted {
   color: var(--muted);
+  transition: color 300ms ease;
 }
 
-/* Links: bright white in dark mode, inherit in light mode, subtle underline on hover */
+/* Smooth left-to-right animated underline on hover */
+.portfolio-link,
+.portfolio-accent-link {
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1px;
+  padding-bottom: 2px;
+  transition: background-size 240ms ease-out, color 300ms ease, opacity 200ms ease;
+}
+
 .portfolio-link {
   color: inherit;
-  text-decoration: none;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1px;
-}
-
-.portfolio-link:hover {
-  text-decoration: underline;
-  text-decoration-color: currentColor;
 }
 
 .portfolio-accent-link {
   color: var(--link);
-  text-decoration: none;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1px;
 }
 
+.portfolio-link:hover,
 .portfolio-accent-link:hover {
-  text-decoration: underline;
-  text-decoration-color: currentColor;
+  background-size: 100% 1px;
+}
+
+/* Project title underline that grows left-to-right when parent .group is hovered */
+.project-title-underline {
+  display: inline-block;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1.5px;
+  padding-bottom: 2px;
+  transition: background-size 260ms ease-out, color 300ms ease;
+}
+
+.group:hover .project-title-underline {
+  background-size: 100% 1.5px;
+}
+
+/* Table row hover brighten + divider highlight */
+.table-row-interactive {
+  border-bottom: 1px solid var(--divider);
+  transition: border-color 240ms ease, color 240ms ease;
+}
+
+.table-row-interactive:hover {
+  border-bottom-color: var(--divider-hover);
+  color: var(--row-hover-text);
+}
+
+/* Hero script typewriter animations */
+@keyframes heroWriteClip {
+  0% {
+    clip-path: inset(-12% 100% -12% -2%);
+  }
+  100% {
+    clip-path: inset(-12% -2% -12% -2%);
+  }
+}
+
+@keyframes heroCursorMove {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes cursorBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOutCursor {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes heroLineFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-name-write {
+  animation: heroWriteClip 1200ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.hero-cursor-track {
+  animation: heroCursorMove 1200ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.hero-cursor-fade {
+  animation: fadeOutCursor 350ms ease-out 2200ms forwards;
+}
+
+.cursor-blink {
+  animation: cursorBlink 600ms step-end infinite;
+}
+
+.hero-stagger-1 {
+  opacity: 0;
+  animation: heroLineFadeUp 500ms ease-out 1220ms forwards;
+}
+
+.hero-stagger-2 {
+  opacity: 0;
+  animation: heroLineFadeUp 500ms ease-out 1370ms forwards;
+}
+
+.hero-stagger-3 {
+  opacity: 0;
+  animation: heroLineFadeUp 500ms ease-out 1520ms forwards;
+}
+
+/* Tiled heading pop & letter type-in */
+@keyframes tilePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes letterTypeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.tile-pop {
+  opacity: 0;
+  transform: scale(0.8);
+  transition: background-color 300ms ease, color 300ms ease;
+}
+
+.tile-pop-active {
+  animation: tilePopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tile-letter {
+  opacity: 0;
+}
+
+.tile-letter-active {
+  animation: letterTypeIn 140ms ease-out forwards;
+}
+
+.heading-block-cursor {
+  opacity: 0;
+  transition: background-color 300ms ease;
+}
+
+.heading-block-cursor-active {
+  animation:
+    cursorBlink 550ms step-end infinite,
+    fadeOutCursor 320ms ease-out var(--cursor-fade-delay, 1000ms) forwards;
 }
 
 /* Accessible visible focus rings */

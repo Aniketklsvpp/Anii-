@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
+import { Jersey_15, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
 import { PortfolioProvider } from "@/components/PortfolioProvider";
 import SharkBackground from "@/components/SharkBackground";
 import KoiFish from "@/components/KoiFish";
@@ -15,6 +15,13 @@ const mrsSaintDelafield = Mrs_Saint_Delafield({
   subsets: ["latin"],
   weight: "400",
   variable: "--font-signature",
+  display: "swap",
+});
+
+const jersey15 = Jersey_15({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-heading",
   display: "swap",
 });
 
@@ -63,7 +70,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable}`}
+      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable} ${jersey15.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

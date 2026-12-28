@@ -15,12 +15,20 @@ const SPINE_NODES = 20;
 const STEP_DT = 1 / 60;
 const MAX_STEPS = 4;
 
+const SKIN_RAMP = ":;t%SX8#@";
+const FIN_GLYPHS = "%;tS:";
+const RIDGE_GLYPHS = "@8%";
+const EDGE_HEAVY = ":;";
+const EDGE_LIGHT = ".',`";
+
 const SUBSAMPLES = [0.25, 0.3, 0.75, 0.3, 0.25, 0.72, 0.75, 0.72];
 
 const FLAG_BODY = 1;
 const FLAG_FIN = 3;
 const FLAG_RIDGE = 4;
 const FLAG_EYE = 5;
+
+type KoiPattern = "orange" | "blackGold";
 
 function inTriangle(
   px: number,
@@ -56,32 +64,18 @@ function koiHalfWidth(s: number) {
 }
 
 interface KoiState {
+  id: number;
+  pattern: KoiPattern;
   length: number;
   nodes: Float32Array;
   heading: number;
   speed: number;
+  baseCruiseDesktop: number;
+  baseCruiseMobile: number;
   phase: number;
   turn: number;
   wander: number;
-}
-
-function fillBatchedDots(
-  g: CanvasRenderingContext2D,
-  dots: number[],
-  fillStyle: string
-) {
-  if (dots.length === 0) return;
-  const TAU = Math.PI * 2;
-  g.fillStyle = fillStyle;
-  g.beginPath();
-  for (let i = 0; i < dots.length; i += 3) {
-    const x = dots[i];
-    const y = dots[i + 1];
-    const r = dots[i + 2];
-    g.moveTo(x + r, y);
-    g.arc(x, y, r, 0, TAU);
-  }
-  g.fill();
+  wanderPhase: number;
 }
 
 export default function KoiFish() {
@@ -128,19 +122,25 @@ export default function KoiFish() {
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let cw = 10;
-    let ch = 20;
+    let cw = 8;
+    let ch = 12;
 
     const pointer = { x: 0, y: 0, active: false };
 
-    const getKoiLength = (w: number) => (w < 768 ? 96 : 165);
+    const getKoiLength = (w: number) => (w < 768 ? 90 : 156);
 
-    const spawnInside = (w: number, h: number): KoiState => {
-      const length = getKoiLength(w);
-      const sx = w < 768 ? w * 0.24 : w * 0.24;
-      const sy = w < 768 ? h * 0.62 : h * 0.68;
-      const aimX = w * 0.66;
-      const aimY = h * 0.42;
+    const createKoi = (
+      id: number,
+      pattern: KoiPattern,
+      sx: number,
+      sy: number,
+      aimX: number,
+      aimY: number,
+      baseCruiseDesktop: number,
+      baseCruiseMobile: number,
+      wanderPhase: number
+    ): KoiState => {
+      const length = getKoiLength(width);
       const heading = Math.atan2(aimY - sy, aimX - sx);
       const nodes = new Float32Array(SPINE_NODES * 2);
       const seg = length / (SPINE_NODES - 1);
@@ -149,28 +149,51 @@ export default function KoiFish() {
         nodes[k * 2 + 1] = sy - Math.sin(heading) * seg * k;
       }
       return {
+        id,
+        pattern,
         length,
         nodes,
         heading,
-        speed: w < 768 ? 14 : 18,
+        speed: width < 768 ? baseCruiseMobile : baseCruiseDesktop,
+        baseCruiseDesktop,
+        baseCruiseMobile,
         phase: rand(0, Math.PI * 2),
         turn: 0,
         wander: 0,
+        wanderPhase,
       };
     };
 
-    const koi = spawnInside(width, height);
+    const kois: KoiState[] = [
+      // Koi 1: white/cream with orange (#ff8a3d) & red-orange (#ff5a36), starts lower-left
+      createKoi(
+        1,
+        "orange",
+        width * 0.24,
+        height * 0.68,
+        width * 0.66,
+        height * 0.42,
+        18,
+        14,
+        0
+      ),
+      // Koi 2: white/cream with black (#1a1a1a) & gold (#ffc24a), starts opposite side (upper-right), slightly slower
+      createKoi(
+        2,
+        "blackGold",
+        width * 0.78,
+        height * 0.26,
+        width * 0.3,
+        height * 0.56,
+        14.5,
+        11.5,
+        2.3
+      ),
+    ];
+
     const renderSpine = new Float32Array(SPINE_NODES * 2);
     const arc = new Float32Array(SPINE_NODES);
     let arcTotal = 1;
-
-    // Reusable dot batch buffers (3 entries per dot: cx, cy, r)
-    const whiteBright: number[] = [];
-    const whiteDim: number[] = [];
-    const orangeBright: number[] = [];
-    const orangeDim: number[] = [];
-    const redBright: number[] = [];
-    const redDim: number[] = [];
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -179,10 +202,12 @@ export default function KoiFish() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       const isMobile = width < 768;
-      // Dot-matrix grid: ~10x20px desktop, ~12x22px mobile
-      cw = isMobile ? 12 : 10;
-      ch = isMobile ? 22 : 20;
-      koi.length = getKoiLength(width);
+      cw = isMobile ? 6 : 8;
+      ch = isMobile ? 9 : 12;
+      const len = getKoiLength(width);
+      for (const k of kois) {
+        k.length = len;
+      }
 
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
@@ -190,8 +215,7 @@ export default function KoiFish() {
       layer.height = canvas.height;
     };
 
-    const stepKoi = (dt: number) => {
-      simTime += dt;
+    const stepOneKoi = (koi: KoiState, other: KoiState | undefined, dt: number) => {
       const L = koi.length;
       const nodes = koi.nodes;
       const hx = nodes[0];
@@ -200,7 +224,7 @@ export default function KoiFish() {
       koi.wander = clamp(
         koi.wander +
           (Math.random() - 0.5) * dt * 1.6 +
-          Math.sin(simTime * 0.35) * dt * 0.28,
+          Math.sin(simTime * 0.32 + koi.wanderPhase) * dt * 0.28,
         -0.95,
         0.95
       );
@@ -209,6 +233,20 @@ export default function KoiFish() {
       let dy =
         Math.sin(koi.heading) + Math.sin(koi.heading + koi.wander) * 0.55;
 
+      // Keep the two koi on independent paths (gentle separation if close)
+      if (other) {
+        const ox = hx - other.nodes[0];
+        const oy = hy - other.nodes[1];
+        const od = Math.hypot(ox, oy);
+        const sepRange = L * 1.25;
+        if (od < sepRange && od > 1e-3) {
+          const push = (1 - od / sepRange) * 1.8;
+          dx += (ox / od) * push;
+          dy += (oy / od) * push;
+        }
+      }
+
+      // Gentle flee from cursor
       let fleeing = 0;
       if (pointer.active) {
         const pr = 150;
@@ -229,7 +267,8 @@ export default function KoiFish() {
       koi.heading += turned;
       koi.turn += (turned / dt - koi.turn) * Math.min(1, dt * 3);
 
-      const cruise = width < 768 ? 14 : 18;
+      const cruise =
+        width < 768 ? koi.baseCruiseMobile : koi.baseCruiseDesktop;
       const targetSpeed = cruise * (1 + fleeing * 0.85);
       koi.speed += (targetSpeed - koi.speed) * Math.min(1, dt * 1.5);
       koi.phase += dt * (2.1 + koi.speed / 22);
@@ -290,8 +329,8 @@ export default function KoiFish() {
             : entryEdge === 3
               ? height + L * 0.15
               : rand(height * 0.15, height * 0.85);
-        const aimX = width * 0.5 + rand(-width * 0.2, width * 0.2);
-        const aimY = height * 0.5 + rand(-height * 0.2, height * 0.2);
+        const aimX = width * 0.5 + rand(-width * 0.22, width * 0.22);
+        const aimY = height * 0.5 + rand(-height * 0.22, height * 0.22);
         koi.heading = Math.atan2(aimY - sy, aimX - sx);
         koi.wander = 0;
         for (let k = 0; k < SPINE_NODES; k++) {
@@ -304,7 +343,7 @@ export default function KoiFish() {
     const sample = {
       flag: 0,
       shade: 0,
-      patch: 0, // 0 = white, 1 = #ff8a3d orange, 2 = #ff5a36 red-orange
+      patch: 0, // 0 = base cream/white, 1 = primary accent, 2 = secondary accent
       s: 0,
       v: 0,
       dist: 0,
@@ -314,6 +353,7 @@ export default function KoiFish() {
       px: number,
       py: number,
       L: number,
+      pattern: KoiPattern,
       finTipLeft: number,
       finTipRight: number
     ): boolean => {
@@ -362,14 +402,21 @@ export default function KoiFish() {
         const fanEdge = 0.94 + 0.06 * Math.cos(across * Math.PI);
         if (a <= w && s <= fanEdge) {
           sample.flag = FLAG_FIN;
-          sample.shade = 0.56 - across * 0.25;
-          sample.patch = s < 0.75 ? 1 : 0;
+          sample.shade = 0.55 - across * 0.22;
+          sample.patch =
+            pattern === "orange"
+              ? s < 0.75
+                ? 1
+                : 0
+              : s < 0.74 && across < 0.45
+                ? 1
+                : 0;
           return true;
         }
       } else if (a <= w) {
         const across = a / (w || 1);
         const facing = (bestNx * -0.6 + bestNy * -0.8) * across;
-        let shade = 0.72 - across * across * 0.38 + facing * 0.22;
+        let shade = 0.68 - across * across * 0.34 + facing * 0.22;
         let flag = FLAG_BODY;
 
         if (s > 0.06 && s < 0.14 && across > 0.52) {
@@ -377,19 +424,29 @@ export default function KoiFish() {
           shade = 0;
         } else if (s > 0.3 && s < 0.52 && across < 0.18) {
           flag = FLAG_RIDGE;
-          shade = 0.96;
+          shade = 0.95;
         }
 
         const vNorm = (a * bestSign) / L;
-        const p1 = Math.hypot((s - 0.14) / 0.11, (vNorm - 0.02) / 0.12);
-        const p2 = Math.hypot((s - 0.37) / 0.13, (vNorm + 0.04) / 0.12);
-        const p3 = Math.hypot((s - 0.55) / 0.09, (vNorm - 0.02) / 0.09);
         let patch = 0;
-        if (p1 < 0.85 || p3 < 0.85) patch = 2;
-        else if (p1 < 1.18 || p2 < 1.08 || p3 < 1.12) patch = 1;
+        if (pattern === "orange") {
+          const p1 = Math.hypot((s - 0.14) / 0.11, (vNorm - 0.02) / 0.12);
+          const p2 = Math.hypot((s - 0.37) / 0.13, (vNorm + 0.04) / 0.12);
+          const p3 = Math.hypot((s - 0.55) / 0.09, (vNorm - 0.02) / 0.09);
+          if (p1 < 0.85 || p3 < 0.85) patch = 2; // #ff5a36 red-orange
+          else if (p1 < 1.18 || p2 < 1.08 || p3 < 1.12) patch = 1; // #ff8a3d orange
+        } else {
+          // Shiro-bekko / Ki-utsuri inspired: mostly cream/white with black (#1a1a1a) + a few gold (#ffc24a) patches
+          const b1 = Math.hypot((s - 0.2) / 0.1, (vNorm + 0.03) / 0.1);
+          const b2 = Math.hypot((s - 0.45) / 0.11, (vNorm - 0.03) / 0.1);
+          const g1 = Math.hypot((s - 0.11) / 0.06, (vNorm - 0.02) / 0.07);
+          const g2 = Math.hypot((s - 0.58) / 0.07, (vNorm + 0.02) / 0.07);
+          if (b1 < 0.95 || b2 < 0.9) patch = 1; // #1a1a1a black patch
+          else if (g1 < 0.88 || g2 < 0.88) patch = 2; // #ffc24a gold patch
+        }
 
         sample.flag = flag;
-        sample.shade = clamp(shade, 0.18, 1);
+        sample.shade = clamp(shade, 0.2, 1);
         sample.patch = patch;
         return true;
       }
@@ -405,7 +462,7 @@ export default function KoiFish() {
           ) <= 1)
       ) {
         sample.flag = FLAG_FIN;
-        sample.shade = 0.52;
+        sample.shade = 0.6;
         sample.patch = 0;
         return true;
       }
@@ -413,7 +470,7 @@ export default function KoiFish() {
       return false;
     };
 
-    const drawFrame = () => {
+    const drawOneKoiIntoLayer = (koi: KoiState) => {
       const L = koi.length;
       const n = koi.nodes;
       const swim = clamp(koi.speed / 22, 0.7, 1.3);
@@ -466,30 +523,22 @@ export default function KoiFish() {
       const c1 = Math.min(cols - 1, Math.floor((maxX + reach) / cw));
       const r0 = Math.max(0, Math.floor((minY - reach) / ch));
       const r1 = Math.min(rows - 1, Math.floor((maxY + reach) / ch));
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
       if (c0 > c1 || r0 > r1) return;
 
-      whiteBright.length = 0;
-      whiteDim.length = 0;
-      orangeBright.length = 0;
-      orangeDim.length = 0;
-      redBright.length = 0;
-      redDim.length = 0;
-
-      const halfW = cw / 2;
-      const halfH = ch / 2;
       const skipBeyond = reach + Math.hypot(cw, ch);
 
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const x = c * cw;
           const y = r * ch;
-          const cx = x + halfW;
-          const cy = y + halfH;
-          const centerHit = sampleKoi(cx, cy, L, finTipLeft, finTipRight);
+          const centerHit = sampleKoi(
+            x + cw / 2,
+            y + ch / 2,
+            L,
+            koi.pattern,
+            finTipLeft,
+            finTipRight
+          );
           if (!centerHit && sample.dist > skipBeyond) continue;
 
           const flag = sample.flag;
@@ -505,6 +554,7 @@ export default function KoiFish() {
                 x + SUBSAMPLES[k] * cw,
                 y + SUBSAMPLES[k + 1] * ch,
                 L,
+                koi.pattern,
                 finTipLeft,
                 finTipRight
               )
@@ -514,71 +564,137 @@ export default function KoiFish() {
           }
           if (hits === 0) continue;
           const coverage = hits / 5;
-          const isSolid = centerHit && coverage >= 0.4;
 
-          let radius: number;
-          let isDim = false;
+          const key =
+            (hash3(Math.round(s * 42), Math.round(v / (cw * 0.85)), 91 + koi.id) *
+              4294967295) >>>
+            0;
+          const isSolid = centerHit && coverage >= 0.4;
+          const finalShade = isSolid
+            ? clamp(
+                shade + (hash3(c, r, Math.floor(simTime * 5)) - 0.5) * 0.05,
+                0,
+                1
+              )
+            : coverage;
+
+          const k = 0.82 + 0.18 * finalShade;
+          let baseR = 248;
+          let baseG = 242;
+          let baseB = 228;
+          let isBlackPatch = false;
+
+          if (koi.pattern === "orange") {
+            if (patch === 1) {
+              baseR = 255;
+              baseG = 138;
+              baseB = 61;
+            } else if (patch === 2) {
+              baseR = 255;
+              baseG = 90;
+              baseB = 54;
+            }
+          } else {
+            if (patch === 1) {
+              // #1a1a1a black patch
+              baseR = 26;
+              baseG = 26;
+              baseB = 26;
+              isBlackPatch = true;
+            } else if (patch === 2) {
+              // #ffc24a gold patch
+              baseR = 255;
+              baseG = 194;
+              baseB = 74;
+            }
+          }
+
+          const tileColor = isBlackPatch
+            ? `rgb(${Math.round(26 + finalShade * 16)},${Math.round(26 + finalShade * 16)},${Math.round(26 + finalShade * 16)})`
+            : `rgb(${Math.round(baseR * k)},${Math.round(baseG * k)},${Math.round(baseB * k)})`;
 
           if (!isSolid) {
-            radius = 0.78 + coverage * 0.4;
-            isDim = true;
-          } else if (flag === FLAG_EYE) {
-            radius = 0.9;
-            isDim = true;
-          } else if (flag === FLAG_RIDGE) {
-            radius = 3.45;
-          } else if (flag === FLAG_FIN) {
-            const b = clamp(shade, 0.18, 0.85);
-            radius = 0.85 + b * 2.15;
-            if (radius <= 1.35) isDim = true;
-          } else {
-            const jitter =
-              (hash3(Math.round(s * 40), Math.round(v / cw), 31) - 0.5) * 0.08;
-            const b = clamp(shade + jitter, 0.12, 1);
-            radius = 0.85 + b * 2.6;
-            if (radius <= 1.35) isDim = true;
+            const set = coverage >= 0.4 ? EDGE_HEAVY : EDGE_LIGHT;
+            layerCtx.fillStyle = isBlackPatch ? "#525252" : tileColor;
+            layerCtx.fillText(
+              set[(key >>> 8) % set.length],
+              x + cw / 2,
+              y + ch / 2 + 1
+            );
+            continue;
           }
 
-          if (patch === 1) {
-            (isDim ? orangeDim : orangeBright).push(cx, cy, radius);
-          } else if (patch === 2) {
-            (isDim ? redDim : redBright).push(cx, cy, radius);
+          let glyph: string;
+          if (flag === FLAG_EYE) {
+            glyph = "o";
+          } else if (flag === FLAG_RIDGE) {
+            glyph = RIDGE_GLYPHS[(key >>> 8) % RIDGE_GLYPHS.length];
+          } else if (flag === FLAG_FIN) {
+            glyph = FIN_GLYPHS[(key >>> 8) % FIN_GLYPHS.length];
           } else {
-            (isDim ? whiteDim : whiteBright).push(cx, cy, radius);
+            const jitter = ((key >>> 4) % 3) - 1;
+            glyph =
+              SKIN_RAMP[
+                clamp(
+                  Math.floor((1 - finalShade) * 8.99) + jitter,
+                  0,
+                  SKIN_RAMP.length - 1
+                )
+              ];
           }
+
+          layerCtx.fillStyle = flag === FLAG_EYE ? "#1e1a18" : tileColor;
+          layerCtx.fillRect(x + 1, y + 1, cw - 1, ch - 1);
+
+          const tick = Math.floor(simTime * 2.2 + (key % 997) / 97);
+          const roll = hash3(key, tick, 13);
+          layerCtx.fillStyle =
+            flag === FLAG_EYE
+              ? "#fffdf6"
+              : isBlackPatch
+                ? roll < 0.12
+                  ? "#ffc24a"
+                  : "#d8dce6"
+                : roll < 0.1
+                  ? "#ffffff"
+                  : "#261812";
+          layerCtx.fillText(glyph, x + cw / 2, y + ch / 2 + 1);
         }
       }
+    };
+
+    const drawFrame = () => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       layerCtx.setTransform(1, 0, 0, 1, 0, 0);
       layerCtx.clearRect(0, 0, layer.width, layer.height);
       layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const fontFamily =
+        getComputedStyle(canvas).fontFamily ||
+        '"JetBrains Mono", ui-monospace, monospace';
+      layerCtx.font = `600 ${Math.round(ch * 0.78)}px ${fontFamily}`;
+      layerCtx.textAlign = "center";
+      layerCtx.textBaseline = "middle";
+
+      for (const k of kois) {
+        drawOneKoiIntoLayer(k);
+      }
+
       const isDark = themeRef.current === "dark";
-      const whiteFill = isDark ? "#ffffff" : "#d8d0c4";
-      const whiteDimFill = isDark
-        ? "rgba(255,255,255,0.6)"
-        : "rgba(216,208,196,0.6)";
-
-      fillBatchedDots(layerCtx, whiteDim, whiteDimFill);
-      fillBatchedDots(layerCtx, whiteBright, whiteFill);
-      fillBatchedDots(layerCtx, orangeDim, "rgba(255,138,61,0.6)");
-      fillBatchedDots(layerCtx, orangeBright, "#ff8a3d");
-      fillBatchedDots(layerCtx, redDim, "rgba(255,90,54,0.6)");
-      fillBatchedDots(layerCtx, redBright, "#ff5a36");
-
       ctx.save();
-      ctx.globalAlpha = isDark ? 0.94 : 0.85;
+      ctx.globalAlpha = isDark ? 0.92 : 0.45;
       if (isDark) {
-        ctx.save();
-        ctx.filter = "blur(4px)";
-        ctx.globalAlpha = 0.3;
+        ctx.shadowColor = "rgba(255, 210, 165, 0.34)";
+        ctx.shadowBlur = Math.round(7 * dpr);
         ctx.drawImage(layer, 0, 0);
-        ctx.restore();
+        ctx.shadowBlur = 0;
       }
       ctx.drawImage(layer, 0, 0);
       ctx.restore();
 
-      // Fade koi smoothly to ~35% inside the content column (dark and light modes)
+      // Fade both koi smoothly to ~35% inside the content column (dark and light modes)
       applyContentColumnFade(ctx, width, height, dpr);
     };
 
@@ -603,7 +719,9 @@ export default function KoiFish() {
       acc += dt;
       let steps = 0;
       while (acc >= STEP_DT && steps < MAX_STEPS) {
-        stepKoi(STEP_DT);
+        simTime += STEP_DT;
+        stepOneKoi(kois[0], kois[1], STEP_DT);
+        stepOneKoi(kois[1], kois[0], STEP_DT);
         acc -= STEP_DT;
         steps++;
       }
@@ -655,6 +773,11 @@ export default function KoiFish() {
 
     resize();
     drawFrame();
+    document.fonts
+      ?.load(`600 12px ${getComputedStyle(canvas).fontFamily}`)
+      .then(() => {
+        if (!disposed) drawFrame();
+      });
     schedule();
 
     engineRef.current = {

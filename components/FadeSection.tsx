@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+
+const SectionRevealContext = createContext<{
+  revealed: boolean;
+  disableMotion: boolean;
+}>({ revealed: true, disableMotion: false });
 
 interface FadeSectionProps {
   id: string;
@@ -42,29 +47,52 @@ export default function FadeSection({
           }
         }
       },
-      { threshold: 0.08, rootMargin: "0px 0px -24px 0px" }
+      { threshold: 0.04, rootMargin: "0px 0px -10px 0px" }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, [disableMotion]);
 
-  const isShown = disableMotion || visible;
+  const revealed = disableMotion || visible;
 
   return (
-    <section
-      ref={ref}
-      id={id}
-      aria-labelledby={ariaLabelledBy}
-      className={`scroll-mt-12 ${
-        disableMotion
-          ? ""
-          : "transition-[opacity,transform] duration-500 ease-out"
-      } ${
-        isShown ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+    <SectionRevealContext.Provider value={{ revealed, disableMotion }}>
+      <section
+        ref={ref}
+        id={id}
+        aria-labelledby={ariaLabelledBy}
+        className={`scroll-mt-12 ${className}`}
+      >
+        {children}
+      </section>
+    </SectionRevealContext.Provider>
+  );
+}
+
+export function RevealItem({
+  index = 0,
+  children,
+  className = "",
+}: {
+  index?: number;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const { revealed, disableMotion } = useContext(SectionRevealContext);
+
+  if (disableMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <div
+      style={{ transitionDelay: revealed ? `${index * 60}ms` : "0ms" }}
+      className={`transition-[opacity,transform] duration-500 ease-out ${
+        revealed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
       } ${className}`}
     >
       {children}
-    </section>
+    </div>
   );
 }
