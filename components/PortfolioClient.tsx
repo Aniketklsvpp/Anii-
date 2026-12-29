@@ -299,17 +299,20 @@ const SKILLS = [
   {
     label: "web & backend",
     items:
-      "next.js, react, node.js, fastapi, tailwind css, html, css, rest apis",
+      "next.js, react, node.js, fastapi, tailwind css, html, css, rest apis, jwt / role-based auth",
   },
   {
-    label: "databases & ai",
+    label: "databases",
+    items: "mysql, sqlite, mongodb",
+  },
+  {
+    label: "ai",
     items:
-      "mysql, sqlite, mongodb, machine learning, mcp, prompt-injection defense",
+      "machine learning, mcp (model context protocol), prompt-injection defense",
   },
   {
     label: "tools & core cs",
-    items:
-      "git, github, vs code, dsa, oop, dbms, os, computer networks, jwt / role-based auth",
+    items: "git, github, dsa, oop, dbms, os, computer networks",
   },
 ] as const;
 
