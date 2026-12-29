@@ -291,31 +291,6 @@ function TiledHeading({
   );
 }
 
-const SKILLS = [
-  {
-    label: "languages",
-    items: "python, java, javascript, typescript, sql",
-  },
-  {
-    label: "web & backend",
-    items:
-      "next.js, react, node.js, fastapi, tailwind css, html, css, rest apis, jwt / role-based auth",
-  },
-  {
-    label: "databases",
-    items: "mysql, sqlite, mongodb",
-  },
-  {
-    label: "ai",
-    items:
-      "machine learning, mcp (model context protocol), prompt-injection defense",
-  },
-  {
-    label: "tools & core cs",
-    items: "git, github, dsa, oop, dbms, os, computer networks",
-  },
-] as const;
-
 const EDUCATION_ROWS = [
   {
     period: PROFILE.beYear,
@@ -952,35 +927,6 @@ export default function PortfolioClient() {
                   </div>
                 </div>
               </RevealItem>
-            </div>
-          </FadeSection>
-
-          {/* Skills */}
-          <FadeSection
-            id="skills"
-            ariaLabelledBy="skills-heading"
-            disableMotion={disableUiMotion}
-            className="space-y-4"
-          >
-            <TiledHeading
-              id="skills-heading"
-              title="skills"
-              disableMotion={disableUiMotion}
-            />
-
-            <div>
-              {SKILLS.map((group, idx) => (
-                <RevealItem key={group.label} index={idx}>
-                  <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
-                    <div className="text-[14px] sm:text-[16px] text-muted lowercase leading-[1.6]">
-                      {group.label}
-                    </div>
-                    <div className="text-[16px] sm:text-[18px] lowercase leading-[1.6]">
-                      {group.items}
-                    </div>
-                  </div>
-                </RevealItem>
-              ))}
             </div>
           </FadeSection>
 
