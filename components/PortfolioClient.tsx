@@ -469,7 +469,7 @@ export default function PortfolioClient() {
                 disableUiMotion ? "" : "hero-stagger-1"
               }`}
             >
-              you can call me &quot;ani&quot;
+              you can call me Anii
             </p>
 
             <p

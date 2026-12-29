@@ -37,8 +37,8 @@ interface Palette {
   globalOpacity: number;
 }
 
-const PAPER = [247, 246, 243];
-const INK = [35, 35, 35];
+const PAPER = [190, 202, 218];
+const INK = [85, 98, 118];
 
 const PALETTES: Record<Theme, Palette> = {
   // Dark navy-to-teal scene with glowing white ASCII sharks
@@ -64,18 +64,18 @@ const PALETTES: Record<Theme, Palette> = {
     glow: "rgba(180, 235, 255, 0.55)",
     globalOpacity: 0.88,
   },
-  // Dimmer graphite sharks with no glow in light mode
+  // Slate-ink sharks with crisp contrast in light mode
   light: {
     grid: "rgba(35,35,35,0.06)",
-    fish: [35, 35, 35],
+    fish: [30, 41, 59],
     wake: [55, 85, 130],
-    wakeAlpha: 0.35,
-    glyphLit: "#232323",
-    glyphShadow: "#161616",
-    eye: "#f7f6f3",
-    fleck: "#f7f6f3",
-    spot: "#f7f6f3",
-    mouth: "#f7f6f3",
+    wakeAlpha: 0.65,
+    glyphLit: "#111827",
+    glyphShadow: "#1e293b",
+    eye: "#ffffff",
+    fleck: "#ffffff",
+    spot: "#ffffff",
+    mouth: "#ffffff",
     tone: (level, tr, tg, tb) => {
       const k = clamp(level / 255, 0, 1);
       const ch = (i: number, t: number) =>
@@ -89,7 +89,7 @@ const PALETTES: Record<Theme, Palette> = {
       return `rgb(${ch(0, tr)},${ch(1, tg)},${ch(2, tb)})`;
     },
     glow: null,
-    globalOpacity: 0.35,
+    globalOpacity: 0.78,
   },
 };
 
@@ -581,7 +581,15 @@ export class AsciiRenderer {
     ctx.restore();
 
     // Smoothly fade sharks, small fish, and wakes behind the content column
-    applyContentColumnFade(ctx, this.width, this.height, dpr);
+    applyContentColumnFade(
+      ctx,
+      this.width,
+      this.height,
+      dpr,
+      820,
+      80,
+      this.palette === PALETTES.light ? 0.45 : 0.35
+    );
 
     // Draw the faint cell grid behind the faded creatures
     ctx.save();

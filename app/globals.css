@@ -65,7 +65,7 @@ body {
 }
 
 .font-signature {
-  font-family: var(--font-signature), cursive;
+  font-family: var(--font-signature), monospace;
 }
 
 .font-heading {

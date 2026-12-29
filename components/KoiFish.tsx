@@ -691,21 +691,22 @@ export default function KoiFish() {
               )
             : coverage;
 
+          const isDark = themeRef.current === "dark";
           const k = 0.82 + 0.18 * finalShade;
-          let baseR = 248;
-          let baseG = 242;
-          let baseB = 228;
+          let baseR = isDark ? 248 : 212;
+          let baseG = isDark ? 242 : 198;
+          let baseB = isDark ? 228 : 178;
           let isBlackPatch = false;
 
           if (koi.pattern === "orange") {
             if (patch === 1) {
-              baseR = 255;
-              baseG = 138;
-              baseB = 61;
+              baseR = isDark ? 255 : 242;
+              baseG = isDark ? 138 : 112;
+              baseB = isDark ? 61 : 34;
             } else if (patch === 2) {
-              baseR = 255;
-              baseG = 90;
-              baseB = 54;
+              baseR = isDark ? 255 : 228;
+              baseG = isDark ? 90 : 64;
+              baseB = isDark ? 54 : 30;
             }
           } else {
             if (patch === 1) {
@@ -716,9 +717,9 @@ export default function KoiFish() {
               isBlackPatch = true;
             } else if (patch === 2) {
               // #ffc24a gold patch
-              baseR = 255;
-              baseG = 194;
-              baseB = 74;
+              baseR = isDark ? 255 : 235;
+              baseG = isDark ? 194 : 162;
+              baseB = isDark ? 74 : 26;
             }
           }
 
@@ -728,7 +729,11 @@ export default function KoiFish() {
 
           if (!isSolid) {
             const set = coverage >= 0.4 ? EDGE_HEAVY : EDGE_LIGHT;
-            layerCtx.fillStyle = isBlackPatch ? "#525252" : tileColor;
+            layerCtx.fillStyle = isBlackPatch
+              ? "#525252"
+              : isDark
+                ? tileColor
+                : `rgb(${Math.round(baseR * k * 0.72)},${Math.round(baseG * k * 0.72)},${Math.round(baseB * k * 0.72)})`;
             layerCtx.fillText(
               set[(key >>> 8) % set.length],
               x + cw / 2,
@@ -769,7 +774,9 @@ export default function KoiFish() {
                   ? "#ffc24a"
                   : "#d8dce6"
                 : roll < 0.1
-                  ? "#ffffff"
+                  ? isDark
+                    ? "#ffffff"
+                    : "#5c4033"
                   : "#261812";
           layerCtx.fillText(glyph, x + cw / 2, y + ch / 2 + 1);
         }
@@ -817,7 +824,7 @@ export default function KoiFish() {
 
       const isDark = themeRef.current === "dark";
       ctx.save();
-      ctx.globalAlpha = isDark ? 0.92 : 0.45;
+      ctx.globalAlpha = isDark ? 0.92 : 0.85;
       if (isDark) {
         ctx.shadowColor = "rgba(255, 210, 165, 0.34)";
         ctx.shadowBlur = Math.round(7 * dpr);
@@ -827,8 +834,8 @@ export default function KoiFish() {
       ctx.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
       ctx.restore();
 
-      // Fade both koi smoothly to ~35% inside the content column (dark and light modes)
-      applyContentColumnFade(ctx, width, height, dpr);
+      // Fade both koi smoothly inside the content column while keeping them visible in light mode
+      applyContentColumnFade(ctx, width, height, dpr, 820, 80, isDark ? 0.35 : 0.48);
     };
 
     const schedule = () => {

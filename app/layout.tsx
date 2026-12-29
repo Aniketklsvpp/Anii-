@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Goldman, Jersey_15, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
+import { Goldman, Jersey_15, JetBrains_Mono, Silkscreen } from "next/font/google";
 import { PortfolioProvider } from "@/components/PortfolioProvider";
 import SharkBackground from "@/components/SharkBackground";
 import KoiFish from "@/components/KoiFish";
@@ -11,7 +11,7 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-const mrsSaintDelafield = Mrs_Saint_Delafield({
+const silkscreen = Silkscreen({
   subsets: ["latin"],
   weight: "400",
   variable: "--font-signature",
@@ -84,7 +84,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${jetbrainsMono.variable} ${mrsSaintDelafield.variable} ${jersey15.variable} ${goldman.variable}`}
+      className={`dark ${jetbrainsMono.variable} ${silkscreen.variable} ${jersey15.variable} ${goldman.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
