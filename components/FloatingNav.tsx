@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { id: "projects", label: "projects" },
   { id: "experience", label: "experience" },
   { id: "recognition", label: "recognition" },
+  { id: "skills", label: "skills" },
   { id: "education", label: "education" },
   { id: "contact", label: "contact" },
 ] as const;
