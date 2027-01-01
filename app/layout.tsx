@@ -3,6 +3,7 @@ import { Goldman, Jersey_15, JetBrains_Mono, Silkscreen } from "next/font/google
 import { PortfolioProvider } from "@/components/PortfolioProvider";
 import SharkBackground from "@/components/SharkBackground";
 import KoiFish from "@/components/KoiFish";
+import IntroLoader from "@/components/IntroLoader";
 import "./globals.css";
 
 const jetbrainsMono = JetBrains_Mono({
@@ -90,6 +91,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen antialiased bg-transparent selection:bg-[#6f86c9]/25">
+        <IntroLoader />
         <PortfolioProvider>
           <SharkBackground />
           <KoiFish />
