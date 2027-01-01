@@ -440,7 +440,10 @@ export default function PortfolioClient() {
         <main id="main-content" className="space-y-24 sm:space-y-28">
           {/* Hero */}
           <section aria-label="Introduction" className="space-y-4">
-            <h1 className="font-signature text-[72px] sm:text-[120px] leading-[0.95] font-normal text-[var(--text)] tracking-normal select-none">
+            <h1
+              data-pixel-title
+              className="font-signature text-[72px] sm:text-[120px] leading-[0.95] font-normal text-[var(--text)] tracking-normal select-none"
+            >
               <span className="relative inline-block">
                 <span
                   className={`inline-block pr-2 ${
@@ -558,9 +561,6 @@ export default function PortfolioClient() {
                           Runtime security gateway that checks AI agent tool
                           calls and blocks unsafe actions like prompt injection
                           and path traversal.
-                        </p>
-                        <p className="text-muted">
-                          team project · my role: {PROFILE.tarsRole}
                         </p>
                         <p className="text-muted">
                           tech: mcp, sqlite, sse, machine learning
@@ -932,18 +932,6 @@ export default function PortfolioClient() {
                       Certificate of Completion: AI Fluency Framework &amp;
                       Foundations
                     </a>
-                  </div>
-                </div>
-              </RevealItem>
-
-              <RevealItem index={1}>
-                <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-2 sm:gap-6 py-7 table-row-interactive">
-                  <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px] text-muted leading-[1.6]">
-                    <LinkedInIcon />
-                    <span>linkedin</span>
-                  </div>
-                  <div className="text-[16px] sm:text-[18px] leading-[1.6]">
-                    What Is Generative AI
                   </div>
                 </div>
               </RevealItem>

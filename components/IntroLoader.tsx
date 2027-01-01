@@ -98,7 +98,7 @@ export default function IntroLoader() {
         const el = (now - tn.t0) / 1000;
         const fin = el >= SCROLL_RESOLVE;
         const out = fin ? tn.orig : resolveStr(tn, el, SCROLL_RESOLVE, bucket);
-        if (fin) tn.done = true;
+        if (fin) { tn.done = true; tn.node.parentElement?.removeAttribute("data-decoding"); }
         if (out !== tn.last) { tn.node.nodeValue = out; tn.last = out; }
       }
       active = active.filter(a => !a.done);
@@ -108,6 +108,7 @@ export default function IntroLoader() {
       if (!node.isConnected || !acceptText(node)) return;
       if (active.some(a => a.node === node)) return;
       active.push(makeTN(node, performance.now()));
+      node.parentElement?.setAttribute("data-decoding", "");
       if (!sraf) sraf = requestAnimationFrame(tick);
     };
     const register = (root: Node) => {
@@ -226,7 +227,6 @@ export default function IntroLoader() {
         };
       });
       endT = Math.max(last + SETTLE + 0.15, REVEAL + SCAN + 0.1);
-      console.log("IntroLoader: flying characters =", chars.length);
     };
 
     const bez = (c: Ch, p: number) => {
@@ -272,6 +272,8 @@ export default function IntroLoader() {
       hidden = true;
       document.body.style.overflow = "";
       startScrollEffects();
+      (window as unknown as { __introDone?: boolean }).__introDone = true;
+      window.dispatchEvent(new Event("intro:done"));
       setShow(false);
     };
     const stop = () => {
@@ -311,14 +313,16 @@ export default function IntroLoader() {
     };
 
     const layout = () => {
-      const dpr = devicePixelRatio || 1;
+      const dpr = Math.min(devicePixelRatio || 1, innerWidth < 768 ? 1.5 : 2);
       W = innerWidth; H = innerHeight;
       cv.width = W * dpr; cv.height = H * dpr;
       cv.style.width = W + "px"; cv.style.height = H + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const s = Math.min((W * 0.95) / iw, (H * 0.9) / ih);
       const ox = (W - iw * s) / 2, oy = (H - ih * s) / 2;
-      const pts = raw.map(b => ({
+      const keep = W < 768 ? 0.55 : 1;
+      const src = keep < 1 ? raw.filter((_, i) => ((i * 2654435761) % 1000) / 1000 < keep) : raw;
+      const pts = src.map(b => ({
         x: ox + b.x * s, y: oy + b.y * s,
         r: Math.max(0.8, Math.sqrt(b.n / Math.PI) * s),
         side: b.x < iw / 2 ? -1 : 1,
@@ -489,7 +493,7 @@ export default function IntroLoader() {
 
   if (!show) return null;
   return (
-    <div ref={wrapRef} aria-hidden
+    <div ref={wrapRef} aria-hidden data-intro-loader
       style={{ position: "fixed", inset: 0, zIndex: 9999, background: BG, cursor: "pointer" }}>
       <canvas ref={cvRef} style={{ display: "block" }} />
       <div ref={hudRef} style={{ transition: "opacity .3s" }}>

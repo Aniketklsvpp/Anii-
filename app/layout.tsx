@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Goldman, Jersey_15, JetBrains_Mono, Silkscreen } from "next/font/google";
 import { PortfolioProvider } from "@/components/PortfolioProvider";
-import SharkBackground from "@/components/SharkBackground";
+import LazySharkBackground from "@/components/LazySharkBackground";
 import KoiFish from "@/components/KoiFish";
 import IntroLoader from "@/components/IntroLoader";
+import DotCursor from "@/components/DotCursor";
+import PixelTitle from "@/components/PixelTitle";
+import HoverDecode from "@/components/HoverDecode";
 import "./globals.css";
 
 const jetbrainsMono = JetBrains_Mono({
@@ -47,15 +50,16 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: siteTitle,
   description: siteDescription,
-  metadataBase: new URL("https://aniket-portfolio.vercel.app"),
+  metadataBase: new URL("https://anii-sigma.vercel.app"),
   openGraph: {
     title: siteTitle,
     description: siteDescription,
+    url: "https://anii-sigma.vercel.app",
     type: "website",
     locale: "en_US",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: siteTitle,
     description: siteDescription,
   },
@@ -92,8 +96,11 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen antialiased bg-transparent selection:bg-[#6f86c9]/25">
         <IntroLoader />
+        <DotCursor />
+        <PixelTitle />
+        <HoverDecode />
         <PortfolioProvider>
-          <SharkBackground />
+          <LazySharkBackground />
           <KoiFish />
           <div className="relative z-[1]">{children}</div>
         </PortfolioProvider>

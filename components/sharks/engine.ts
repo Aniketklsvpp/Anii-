@@ -29,9 +29,11 @@ export class OceanEngine {
   private last = 0;
   private acc = 0;
   private hidden = false;
+  private offscreen = false;
   private paused = false;
   private pointer: boolean;
   private resizeObserver: ResizeObserver;
+  private intersectionObserver: IntersectionObserver | null = null;
   private disposed = false;
 
   constructor(
@@ -54,6 +56,23 @@ export class OceanEngine {
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
+
+    if (typeof IntersectionObserver !== "undefined") {
+      this.intersectionObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          this.offscreen = !entry.isIntersecting;
+          if (this.offscreen) {
+            if (this.raf) {
+              cancelAnimationFrame(this.raf);
+              this.raf = 0;
+            }
+          } else {
+            this.schedule();
+          }
+        }
+      });
+      this.intersectionObserver.observe(canvas);
+    }
 
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     if (this.pointer) {
@@ -89,6 +108,7 @@ export class OceanEngine {
       this.raf = 0;
     }
     this.resizeObserver.disconnect();
+    this.intersectionObserver?.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerdown", this.onPointerDown);
@@ -130,7 +150,7 @@ export class OceanEngine {
     const width = rect.width >= 1 ? rect.width : window.innerWidth;
     const height = rect.height >= 1 ? rect.height : window.innerHeight;
     if (width < 1 || height < 1) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, width < 768 ? 1.5 : 2);
     this.renderer.resize(width, height, dpr);
     this.world.resize(
       width,
@@ -148,14 +168,14 @@ export class OceanEngine {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     }
-    if (this.disposed || this.hidden || this.paused) return;
+    if (this.disposed || this.hidden || this.offscreen || this.paused) return;
     this.last = performance.now();
     this.acc = 0;
     this.raf = requestAnimationFrame(this.frame);
   }
 
   private frame = (now: number) => {
-    if (this.disposed || this.hidden || this.paused) {
+    if (this.disposed || this.hidden || this.offscreen || this.paused) {
       this.raf = 0;
       return;
     }

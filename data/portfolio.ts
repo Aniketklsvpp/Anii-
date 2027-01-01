@@ -4,7 +4,7 @@ export const PROFILE = {
   tarsRole: "[WHAT I BUILT]",
   tarsLanguage: "[LANGUAGE]",
   tarsRepoUrl: "[TARS REPO URL]",
-  beYear: "[YEAR]",
+  beYear: "2022–2028",
   linkedinUrl: "https://www.linkedin.com/in/aniket-hubballi",
 } as const;
 
