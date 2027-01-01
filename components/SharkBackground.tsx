@@ -95,6 +95,7 @@ export default function SharkBackground() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      data-no-scramble
       className="fixed inset-0 w-full h-full z-0 pointer-events-none select-none"
     />
   );
