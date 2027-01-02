@@ -7,6 +7,8 @@ import IntroLoader from "@/components/IntroLoader";
 import DotCursor from "@/components/DotCursor";
 import PixelTitle from "@/components/PixelTitle";
 import HoverDecode from "@/components/HoverDecode";
+import ScrollDots from "@/components/ScrollDots";
+import DotHeadings from "@/components/DotHeadings";
 import "./globals.css";
 
 const jetbrainsMono = JetBrains_Mono({
@@ -99,6 +101,8 @@ export default function RootLayout({
         <DotCursor />
         <PixelTitle />
         <HoverDecode />
+        <ScrollDots />
+        <DotHeadings />
         <PortfolioProvider>
           <LazySharkBackground />
           <KoiFish />

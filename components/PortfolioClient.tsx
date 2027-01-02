@@ -237,6 +237,7 @@ function TiledHeading({
     <h2
       ref={headingRef}
       id={id}
+      data-dot-heading
       aria-label={title}
       className="inline-flex flex-wrap items-center gap-0 select-none font-section font-bold text-[34px] sm:text-[46px] leading-none tracking-[-0.04em] lowercase text-[var(--text)]"
     >
